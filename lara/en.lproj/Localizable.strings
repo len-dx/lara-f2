@@ -515,7 +515,6 @@
 "Please restart the app and try again." = "Please restart the app and try again.";
 "Please try manually stashing KRW a few more times." = "Please try manually stashing KRW a few more times.";
 "Please wait" = "Please wait";
-"Pocket Poster" = "Pocket Poster";
 "Pocket Poster Helper" = "Pocket Poster Helper";
 "POSIX Permissions" = "POSIX Permissions";
 "Power" = "Power";
@@ -796,3 +795,9 @@
 "Failed to read MobileGestalt." = "Failed to read MobileGestalt.";
 "Detection only. No deletion action is exposed." = "Detection only. No deletion action is exposed.";
 "Failed to read original passcode image" = "Failed to read original passcode image";
+"Process Info" = "Process Info";
+"Sandbox Token Tools" = "Sandbox Token Tools";
+"Token issued." = "Token issued.";
+"Pocket Poster" = "Pocket Poster";
+"Updates the disabled.plist through VFS. A reboot is required for changes to take effect." = "Updates the disabled.plist through VFS. A reboot is required for changes to take effect.";
+"Select optional daemons. ScreenTimeAgent and UsageTrackingAgent are the minimum required." = "Select optional daemons. ScreenTimeAgent and UsageTrackingAgent are the minimum required.";

@@ -27,6 +27,7 @@ struct FileInfoProperties {
 
 struct infosheetcontent: View {
     let entry: santanderitem
+    @EnvironmentObject private var app: AppEnvironment
     @State private var fileInfo: FileInfoProperties?
     
     var body: some View {
@@ -36,11 +37,8 @@ struct infosheetcontent: View {
             } else {
                 ProgressView()
                     .onAppear {
-                        DispatchQueue.global(qos: .userInitiated).async {
-                            let info = santanderfs.fileDetails(path: entry.path)
-                            DispatchQueue.main.async {
-                                fileInfo = info
-                            }
+                        if app.post.isVFSReady || app.post.isSBXReady {
+                            fileInfo = santanderfs.fileDetails(path: entry.path)
                         }
                     }
             }

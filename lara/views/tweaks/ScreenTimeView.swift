@@ -1,153 +1,53 @@
 import SwiftUI
 
 struct ScreenTimeView: View {
-    @ObservedObject var mgr: laramgr
-    @AppStorage("lara.screentime.disabled") private var screenTimeDisabled: Bool = false
-    @State private var killScreenTimeAgent: Bool = true
-    @State private var killUsageTrackingAgent: Bool = true
-    @State private var killHomed: Bool = false
-    @State private var killFamilycircled: Bool = false
-    @State private var isWorking: Bool = false
-    @State private var lastResult: String? = nil
-
-    private var backupExists: Bool {
-        FileManager.default.fileExists(atPath: "/var/mobile/Library/Preferences/com.apple.ScreenTimeAgent.plist.bak")
-    }
+    @EnvironmentObject private var app: AppEnvironment
+    @AppStorage("lara.screentime.disabled") private var screenTimeDisabled = false
+    @State private var killScreenTimeAgent = true
+    @State private var killUsageTrackingAgent = true
+    @State private var killHomed = false
+    @State private var killFamilycircled = false
+    @State private var isWorking = false
+    @State private var lastResult: String?
 
     var body: some View {
-        List {
-            Section(header: HeaderLabel(text: "Status", icon: "hourglass")) {
-                HStack {
-                    Text("Screen Time")
-                    Spacer()
-                    Text(L(screenTimeDisabled ? "Disabled" : "Enabled"))
-                        .foregroundColor(screenTimeDisabled ? .red : .green)
-                        .monospaced()
+        FeatureScaffold(feature: .init(id: "tweak.screen_time", title: "Screen Time", category: "tweaks", requirements: [.vfs, .sbx], screen: .screenTime)) {
+            List {
+                Section(header: HeaderLabel(text: "Status", icon: "hourglass")) {
+                    LabeledContent("Screen Time", value: L(screenTimeDisabled ? "Disabled" : "Enabled"))
                 }
-                HStack {
-                    Text("Preferences backup")
-                    Spacer()
-                    Text(L(backupExists ? "Found" : "Not found"))
-                        .foregroundColor(backupExists ? .green : .secondary)
-                        .monospaced()
+                Section(header: HeaderLabel(text: "Daemons", icon: "gearshape.2"), footer: Text(L("Select optional daemons. ScreenTimeAgent and UsageTrackingAgent are the minimum required."))) {
+                    Toggle("ScreenTimeAgent", isOn: $killScreenTimeAgent).disabled(isWorking || screenTimeDisabled)
+                    Toggle("UsageTrackingAgent", isOn: $killUsageTrackingAgent).disabled(isWorking || screenTimeDisabled)
+                    Toggle("Homed", isOn: $killHomed).disabled(isWorking || screenTimeDisabled)
+                    Toggle("Familycircled", isOn: $killFamilycircled).disabled(isWorking || screenTimeDisabled)
                 }
-            }
-
-            Section(
-                header: HeaderLabel(text: "Daemons", icon: "gearshape.2"),
-                footer: Text("Select which daemons to disable. ScreenTimeAgent and UsageTrackingAgent are the minimum required to fully disable Screen Time.")
-            ) {
-                Toggle("ScreenTimeAgent", isOn: $killScreenTimeAgent)
-                    .disabled(isWorking || screenTimeDisabled)
-                Toggle("UsageTrackingAgent", isOn: $killUsageTrackingAgent)
-                    .disabled(isWorking || screenTimeDisabled)
-                Toggle("Homed", isOn: $killHomed)
-                    .disabled(isWorking || screenTimeDisabled)
-                Toggle("Familycircled", isOn: $killFamilycircled)
-                    .disabled(isWorking || screenTimeDisabled)
-            }
-
-            Section(
-                header: HeaderLabel(text: "Actions", icon: "wrench.and.screwdriver"),
-                footer: Text("Kills selected daemons, removes Screen Time preferences, and marks them as disabled in launchd's disabled.plist. A reboot is required for changes to take effect.")
-            ) {
-                Button {
-                    applyDisable()
-                } label: {
-                    if isWorking && !screenTimeDisabled {
-                        HStack {
-                            Text("Disabling…")
-                            Spacer()
-                            ProgressView()
-                        }
-                    } else {
-                        Text("Disable Screen Time")
-                    }
+                Section(header: HeaderLabel(text: "Actions", icon: "wrench.and.screwdriver"), footer: Text("Updates disabled.plist through VFS. A reboot is required for changes to take effect.")) {
+                    Button("Disable Screen Time") { applyDisable() }.disabled(isWorking || screenTimeDisabled)
+                    Button("Enable Screen Time") { applyEnable() }.disabled(isWorking || !screenTimeDisabled)
                 }
-                .disabled(isWorking || screenTimeDisabled)
-
-                Button {
-                    applyEnable()
-                } label: {
-                    if isWorking && screenTimeDisabled {
-                        HStack {
-                            Text("Enabling…")
-                            Spacer()
-                            ProgressView()
-                        }
-                    } else {
-                        Text("Enable Screen Time")
-                    }
-                }
-                .disabled(isWorking || !screenTimeDisabled)
+                if let lastResult { Text(L(lastResult)) }
             }
         }
-        .navigationTitle("Screen Time")
-        .onAppear {
-            if !screenTimeDisabled {
-                syncStateFromPlist()
-            }
-        }
-        .alert("Result", isPresented: .constant(lastResult != nil)) {
-            Button("OK") { lastResult = nil }
-        } message: {
-            Text(L(lastResult ?? ""))
-        }
-    }
-
-    private func syncStateFromPlist() {
-        DispatchQueue.global(qos: .userInitiated).async {
-            let plistPath = "/private/var/db/com.apple.xpc.launchd/disabled.plist"
-            let daemonLabels = [
-                "com.apple.ScreenTimeAgent",
-                "com.apple.UsageTrackingAgent",
-            ]
-            guard let data = NSData(contentsOfFile: plistPath) as Data?,
-                  let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any] else {
-                return
-            }
-            let allDisabled = daemonLabels.allSatisfy { (plist[$0] as? Bool) == true }
-            if allDisabled {
-                DispatchQueue.main.async {
-                    screenTimeDisabled = true
-                }
-            }
-        }
+        .environmentObject(app)
     }
 
     private func applyDisable() {
+        guard app.post.isVFSReady, app.post.isSBXReady else { lastResult = "Operation failed. Check logs for details."; return }
         isWorking = true
-        let agent = killScreenTimeAgent
-        let usage = killUsageTrackingAgent
-        let homed = killHomed
-        let family = killFamilycircled
+        let result = (killScreenTimeAgent, killUsageTrackingAgent, killHomed, killFamilycircled)
         DispatchQueue.global(qos: .userInitiated).async {
-            let ok = screentime_disable(agent, usage, homed, family)
-            DispatchQueue.main.async {
-                isWorking = false
-                if ok {
-                    screenTimeDisabled = true
-                    lastResult = "Screen Time disabled. Reboot to apply."
-                } else {
-                    lastResult = "Operation failed. Check logs for details."
-                }
-            }
+            let ok = app.post.screenTimeDisable(killScreenTimeAgent: result.0, killUsageTrackingAgent: result.1, killHomed: result.2, killFamilycircled: result.3)
+            DispatchQueue.main.async { isWorking = false; screenTimeDisabled = ok; lastResult = ok ? "Screen Time disabled. Reboot to apply." : app.post.launchdLastError }
         }
     }
 
     private func applyEnable() {
+        guard app.post.isVFSReady, app.post.isSBXReady else { lastResult = "Operation failed. Check logs for details."; return }
         isWorking = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let ok = screentime_enable()
-            DispatchQueue.main.async {
-                isWorking = false
-                if ok {
-                    screenTimeDisabled = false
-                    lastResult = "Screen Time enabled. Reboot to apply."
-                } else {
-                    lastResult = "Operation failed. Check logs for details."
-                }
-            }
+            let ok = app.post.screenTimeEnable()
+            DispatchQueue.main.async { isWorking = false; screenTimeDisabled = !ok; lastResult = ok ? "Screen Time enabled. Reboot to apply." : app.post.launchdLastError }
         }
     }
 }

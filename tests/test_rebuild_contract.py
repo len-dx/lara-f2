@@ -19,6 +19,94 @@ DROPPED_FEATURE_IDS = ["remote.remotecall", "tweak.jit", "tweak.darkboard",
 
 
 class RebuildContractTests(unittest.TestCase):
+    def test_system_tools_and_file_manager_use_models_and_drop_broken_sections(self):
+        relative_paths = (
+            "lara/views/tweaks/DecryptView.swift",
+            "lara/views/tweaks/OTAView.swift",
+            "lara/views/tweaks/ScreenTimeView.swift",
+            "lara/views/tweaks/ToolsView.swift",
+            "lara/views/fm/SantanderView.swift",
+            "lara/views/fm/DirectoryView.swift",
+            "lara/views/fm/FileView.swift",
+            "lara/views/fm/FileInfoSheet.swift",
+            "lara/views/fm/FileSystemHelpers.swift",
+        )
+        raw_call = re.compile(
+            r"\b(?:ds_|sbx_|vfs_|apfs_|ota_|screentime_|decrypt_)\w*\s*\("
+        )
+        sources = {}
+        for relative_path in relative_paths:
+            path = ROOT / relative_path
+            self.assertTrue(path.exists(), f"missing scoped source: {path}")
+            source = path.read_text(encoding="utf-8")
+            sources[relative_path] = source
+            with self.subTest(file=relative_path):
+                self.assertNotIn("laramgr", source)
+                self.assertIsNone(raw_call.search(source), "raw C service call remains")
+
+        tools = sources["lara/views/tweaks/ToolsView.swift"]
+        self.assertIn("Pocket Poster", tools)
+        self.assertIn("Issue Token", tools)
+        for forbidden in ("Toggle ASLR", "Crash", "crashproc", "toggleaslr"):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, tools)
+        self.assertIn("Process Info", tools)
+        self.assertIn("Respring", tools)
+
+        for relative_path in (
+            "lara/views/fm/SantanderView.swift",
+            "lara/views/fm/FileView.swift",
+        ):
+            source = sources[relative_path]
+            with self.subTest(file=relative_path):
+                self.assertIn("FileBrowserModel", source)
+                self.assertIn("app.post", source)
+        directory = sources["lara/views/fm/DirectoryView.swift"]
+        self.assertIn("FileBrowserModel", directory)
+        self.assertIn("PostExploitModel", directory)
+        helper = sources["lara/views/fm/FileSystemHelpers.swift"]
+        self.assertIn("FileBrowserModel", helper)
+        self.assertIn("PostExploitModel", helper)
+        info_sheet = sources["lara/views/fm/FileInfoSheet.swift"]
+        self.assertIn("AppEnvironment", info_sheet)
+        self.assertIn("app.post.isVFSReady", info_sheet)
+        self.assertIn("app.post.isSBXReady", info_sheet)
+
+        decrypt = sources["lara/views/tweaks/DecryptView.swift"]
+        self.assertIn("FeatureScaffold", decrypt)
+        self.assertIn("isEncryptedAsync(", decrypt)
+        self.assertIn("decryptAppAsync(", decrypt)
+        self.assertIn("case .unknown:", decrypt)
+        self.assertIn('return "Not eligible"', decrypt)
+        self.assertNotRegex(decrypt, r"\bpo_is_encrypted\s*\(")
+        self.assertNotRegex(decrypt, r"\bdecrypt_\w+\s*\(")
+
+    def test_decrypt_flow_is_async_preserves_status_and_packages_an_ipa(self):
+        model = (ROOT / "lara/app/models/PostExploitModel.swift").read_text(encoding="utf-8")
+        decrypt = (ROOT / "lara/views/tweaks/DecryptView.swift").read_text(encoding="utf-8")
+
+        self.assertIn("func isEncryptedAsync(", model)
+        self.assertIn("func decryptAppAsync(", model)
+        self.assertIn("guard token == operationGeneration, isVFSReady else { return nil }", model)
+        self.assertIn("guard token == operationGeneration, isVFSReady else", model)
+        self.assertIn("await app.post.isEncryptedAsync(", decrypt)
+        self.assertIn("await app.post.decryptAppAsync(", decrypt)
+        self.assertIn("isEncryptedAsync", decrypt)
+        self.assertIn("isEncryptedAsync", model)
+        self.assertRegex(decrypt, r"case 0\?:\s*status = \.unencrypted")
+        self.assertIn("createZipArchive(", decrypt)
+        self.assertIn('appendingPathComponent("Payload"', decrypt)
+        self.assertNotIn('".ipa"', model)
+
+    def test_file_manager_passes_browser_model_and_uses_directory_entry_contract(self):
+        root_view = (ROOT / "lara/views/fm/SantanderView.swift").read_text(encoding="utf-8")
+        directory = (ROOT / "lara/views/fm/DirectoryView.swift").read_text(encoding="utf-8")
+        self.assertIn("app.files", root_view)
+        root = root_view.split("private struct santanderroot:", 1)[1]
+        self.assertIn("browser: app.files", root)
+        self.assertNotIn("browser: browser", root)
+        self.assertNotIn(".isDir", directory)
+
     def test_manifest_has_exact_kept_features_and_no_dropped_features(self):
         manifest_path = ROOT / "docs" / "verification" / "features.json"
         self.assertTrue(manifest_path.exists(), f"missing manifest: {manifest_path}")
@@ -453,7 +541,10 @@ class RebuildContractTests(unittest.TestCase):
             "Unable to read material file.",
             "Failed to read MobileGestalt.",
             "Detection only. No deletion action is exposed.",
-            "Failed to read original passcode image",
+            "Failed to read original passcode image", "Process Info",
+            "Sandbox Token Tools", "Token issued.", "Pocket Poster",
+            "Updates the disabled.plist through VFS. A reboot is required for changes to take effect.",
+            "Select optional daemons. ScreenTimeAgent and UsageTrackingAgent are the minimum required.",
         )
         for locale in ("en", "zh-Hans", "zh-Hant"):
             table = (ROOT / "lara" / f"{locale}.lproj" / "Localizable.strings").read_text(encoding="utf-8-sig")

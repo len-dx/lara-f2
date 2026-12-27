@@ -1,269 +1,65 @@
-//
-//  ToolsView.swift
-//  lara
-//
-//  Created by ruter on 04.04.26.
-//
-
 import SwiftUI
 
-struct procentry: Identifiable, Hashable {
-    let id = UUID()
-    let pid: Int32
-    let name: String
+private enum TokenClass: String, CaseIterable, Identifiable {
+    case read = "com.apple.app-sandbox.read"
+    case write = "com.apple.app-sandbox.write"
+    case readWrite = "com.apple.app-sandbox.read-write"
+    var id: String { rawValue }
+    var label: String { switch self { case .read: return "read"; case .write: return "write"; case .readWrite: return "read-write" } }
 }
 
 struct ToolsView: View {
-    @ObservedObject private var mgr = laramgr.shared
-    @State private var isaslr: Bool = aslrstate
-    @State var showtoken: Bool = false
-    @AppStorage("lara.sbx.issuedToken") private var token: String = ""
-    @State private var issueclass: tokenclass = .rw
-    @State private var issuepath: String = "/"
-    @State private var uid: uid_t = getuid()
-    @State private var pid: pid_t = getpid()
+    @EnvironmentObject private var app: AppEnvironment
+    @AppStorage("lara.sbx.issuedToken") private var token = ""
+    @State private var issueClass: TokenClass = .readWrite
+    @State private var issuePath = "/"
     @State private var status: String?
-    @State private var crashname: String = "SpringBoard"
-    
-    private enum tokenclass: String, CaseIterable, Identifiable {
-        case read = "com.apple.app-sandbox.read"
-        case write = "com.apple.app-sandbox.write"
-        case rw = "com.apple.app-sandbox.read-write"
+    @State private var uid = getuid()
+    @State private var pid = getpid()
 
-        var id: String { rawValue }
-
-        var label: String {
-            switch self {
-            case .read: return "read"
-            case .write: return "write"
-            case .rw: return "read-write"
-            }
-        }
-    }
-    
     var body: some View {
         List {
-            if !mgr.dsready {
-                Section {
-                    Text("Kernel R/W is not ready. Run the exploit first.")
-                        .foregroundColor(.secondary)
-                } header: {
-                    Text("Status")
-                }
+            Section(L("Process Info")) {
+                LabeledContent("UID", value: "\(uid)")
+                LabeledContent("PID", value: "\(pid)")
+                Button("Refresh") { uid = getuid(); pid = getpid() }
             }
-
             Section {
-                HStack {
-                    Text("ASLR:")
-                    
-                    Spacer()
-                    
-                    Text(L(isaslr ? "enabled" : "disabled"))
-                        .foregroundColor(isaslr ? Color.red : Color.green)
-                        .monospaced()
-                    
-                    Button {
-                        isaslr = aslrstate
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                }
-                
-                Button {
-                    toggleaslr()
-                    isaslr = aslrstate
-                } label: {
-                    Text("Toggle ASLR")
-                }
+                Button("Respring") { app.respring() }
             } header: {
-                Text("ASLR")
-            } footer: {
-                Text("Address Space Layout Randomization. Probably not useful for you.")
+                Text(L("Respring"))
             }
-            
-            Section {
-                Button("Respring") {
-                    mgr.respring()
-                }
-                
-                HStack {
-                    Text("ourproc: ")
-                    Spacer()
-                    Text(mgr.dsready ? String(format: "0x%llx", ds_get_our_proc()) : "N/A")
-                        .foregroundColor(.secondary)
-                        .monospaced()
-                }
-                
-                HStack {
-                    Text("ourtask: ")
-                    Spacer()
-                    Text(mgr.dsready ? String(format: "0x%llx", ds_get_our_task()) : "N/A")
-                        .foregroundColor(.secondary)
-                        .monospaced()
-                }
-                
-                HStack {
-                    Text("UID:")
-
-                    Spacer()
-
-                    Text("\(uid)")
-                        .font(.system(.body, design: .monospaced))
-                        .foregroundColor(.secondary)
-
-                    Button {
-                        uid = getuid()
-                        print(uid)
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                }
-
-                HStack {
-                    Text("PID:")
-                    Spacer()
-
-                    Text("\(pid)")
-                        .font(.system(.body, design: .monospaced))
-                        .foregroundColor(.secondary)
-
-                    Button {
-                        pid = getpid()
-                        print(pid)
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                }
-            } header: {
-                Text("Process")
+            Section(L("Pocket Poster")) {
+                Button("Pocket Poster Helper") {
+                    let result = app.post.pocketPosterHelper()
+                    status = result.message
+                    app.logs.log("(pocket-poster) \(result.message)")
+                }.disabled(!app.post.isVFSReady)
+                Text("Get the needed hashes for Pocket Poster without a PC.").font(.footnote).foregroundStyle(.secondary)
             }
-
-            Section {
-                HStack {
-                    Text("Process: ")
-                    Spacer()
-                    TextField("e.g. SpringBoard", text: $crashname)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .foregroundColor(.secondary)
-                        .monospaced()
-                        .fixedSize(horizontal: true, vertical: false)
+            Section(L("Sandbox Token Tools")) {
+                if token.isEmpty { Text("No Saved Token.").foregroundStyle(.secondary) }
+                else { Text(token).lineLimit(1).truncationMode(.middle) }
+                if !token.isEmpty {
+                    Button("Copy") { UIPasteboard.general.string = token }
                 }
-
-                Button("Crash") {
-                    crashname.withCString { cstr in
-                        _ = crashproc(cstr)
+                Picker("Class", selection: $issueClass) {
+                    ForEach(TokenClass.allCases) { item in Text(L(item.label)).tag(item) }
+                }.pickerStyle(.menu)
+                TextField("Path", text: $issuePath).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("Issue Token") {
+                    guard let issued = app.post.sbxIssueToken(extClass: issueClass.rawValue, path: issuePath) else {
+                        status = "Operation failed. Check logs for details."
+                        return
                     }
-                }
-                .disabled(crashname.isEmpty)
-            } header: {
-                Text("Crasher")
-            } footer: {
-                Text("Crashes the selected process")
-            }
-
-            Section {
-                Button {
-                    if mgr.PPHelper() {
-                        status = "Succeeded. Open the Pocket Poster app, open settings and tap Detect."
-                    } else {
-                        status = "Failed. Check logs."
-                    }
-                } label: {
-                    Text("Pocket Poster Helper")
-                }
-                .disabled(!mgr.sbxready)
-            } header: {
-                Text("Pocket Poster")
-            } footer: {
-                Text("Get the needed hashes for Pocket Poster without the need of a PC.")
-            }
-            
-            Section {
-                HStack {
-                    if showtoken {
-                        Text(L(mgr.sbxready ? "tkn" : "No Saved Token."))
-                            .foregroundColor(.secondary)
-                            .monospaced()
-                    } else {
-                        if !token.isEmpty {
-                            Text(token)
-                                .foregroundColor(.secondary)
-                                .monospaced()
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        } else {
-                            Text("No Saved Token.")
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    
-                    Spacer()
-                    
-                    Button {
-                        UIPasteboard.general.string = token.isEmpty ? nil : token
-                    } label: {
-                        Image(systemName: "doc.on.doc")
-                    }
-                    .disabled(token.isEmpty)
-                }
-                .contextMenu {
-                    if !token.isEmpty {
-                        Button {
-                            UIPasteboard.general.string = token
-                        } label: {
-                            Label("Copy", systemImage: "doc.on.doc")
-                        }
-                    }
-                }
-
-                HStack {
-                    Text("Class:")
-                    Spacer()
-
-                    Picker(" ", selection: $issueclass) {
-                        ForEach(tokenclass.allCases) { tokenClass in
-                            Text(L(tokenClass.label)).tag(tokenClass)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                }
-
-                HStack {
-                    Text("Path:")
-                    Spacer()
-                    
-                    TextField("/", text: $issuepath)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .foregroundColor(.secondary)
-                        .monospaced()
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-
-                Button {
-                    token = mgr.sbxissuetoken(extClass: issueclass.rawValue, path: issuepath) ?? ""
-                } label: {
-                    Text("Issue Token")
-                }
-                .disabled(!mgr.sbxready)
-            } header: {
-                Text("Sandbox")
+                    token = issued
+                    status = L("Token issued.")
+                }.disabled(!app.post.isSBXReady)
             }
         }
         .navigationTitle("Tools")
-        .alert("Status", isPresented: .constant(status != nil)) {
-                Button("OK") { status = nil }
-            } message: {
-                Text(L(status ?? ""))
-            }
-        .onAppear {
-            if mgr.dsready {
-                getaslrstate()
-                isaslr = aslrstate
-            }
-        }
+        .alert("Status", isPresented: Binding(get: { status != nil }, set: { if !$0 { status = nil } })) {
+            Button("OK") { status = nil }
+        } message: { Text(L(status ?? "")) }
     }
 }

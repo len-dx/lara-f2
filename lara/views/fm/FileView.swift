@@ -20,6 +20,9 @@ struct santanderfileview: View {
     let item: santanderitem
     let readsbx: Bool
     let writevfs: Bool
+    @EnvironmentObject private var app: AppEnvironment
+
+    private var browser: FileBrowserModel { app.files }
 
     @State private var preview: santanderpreview = .loading
     @State private var editing = false
@@ -131,22 +134,18 @@ struct santanderfileview: View {
     }
 
     private func load() {
-        preview = .loading
-        let item = item
-        let readsbx = readsbx
-
-        DispatchQueue.global(qos: .userInitiated).async {
-            let loaded = santanderfs.loadfile(item: item, readsbx: readsbx)
-            let outurl = santanderfs.preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024)
-
-            DispatchQueue.main.async {
-                preview = loaded.preview
-                text = loaded.text
-                original = loaded.text
-                editable = loaded.editable
-                exporturl = outurl
-            }
+        guard app.post.isVFSReady || app.post.isSBXReady else {
+            preview = .error("VFS not ready.")
+            return
         }
+        preview = .loading
+        let loaded = santanderfs.loadfile(item: item, readsbx: readsbx, browser: browser)
+        let outurl = santanderfs.preparetemp(item: item, readsbx: readsbx, maxbytes: 64 * 1024 * 1024, browser: browser)
+        preview = loaded.preview
+        text = loaded.text
+        original = loaded.text
+        editable = loaded.editable
+        exporturl = outurl
     }
 
     private func startedit() {
@@ -185,14 +184,14 @@ struct santanderfileview: View {
             data = Data(text.utf8)
         }
         
-        let ok = santanderfs.writefile(path: item.path, data: data, readsbx: readsbx, writevfs: writevfs)
+        let ok = santanderfs.writefile(path: item.path, data: data, readsbx: readsbx, writevfs: writevfs, browser: browser)
         if ok {
             editing = false
             original = text
             preview = .text(text, true)
             msg = santandermsg(title: "Saved", text: "File updated.")
             if !readsbx {
-                exporturl = santanderfs.preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024)
+                exporturl = santanderfs.preparetemp(item: item, readsbx: readsbx, maxbytes: 64 * 1024 * 1024, browser: browser)
             }
         } else {
             msg = santandermsg(title: "Save Failed", text: writevfs ? "VFS overwrite failed." : "Unable to write file.")

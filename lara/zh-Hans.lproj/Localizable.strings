@@ -515,7 +515,6 @@
 "Please restart the app and try again." = "请重新启动应用后再试。";
 "Please try manually stashing KRW a few more times." = "请手动多尝试暂存 KRW 几次。";
 "Please wait" = "请稍候";
-"Pocket Poster" = "Pocket Poster";
 "Pocket Poster Helper" = "Pocket Poster 助手";
 "POSIX Permissions" = "POSIX 权限";
 "Power" = "功耗";
@@ -796,3 +795,9 @@
 "Failed to read MobileGestalt." = "?? MobileGestalt ???";
 "Detection only. No deletion action is exposed." = "????????????";
 "Failed to read original passcode image" = "???????????";
+"Process Info" = "进程信息";
+"Sandbox Token Tools" = "沙盒令牌工具";
+"Token issued." = "令牌已签发。";
+"Pocket Poster" = "Pocket Poster";
+"Updates the disabled.plist through VFS. A reboot is required for changes to take effect." = "通过 VFS 更新 disabled.plist。需要重启后生效。";
+"Select optional daemons. ScreenTimeAgent and UsageTrackingAgent are the minimum required." = "可选择要停用的守护进程。ScreenTimeAgent 和 UsageTrackingAgent 是必须停用的最小集合。";

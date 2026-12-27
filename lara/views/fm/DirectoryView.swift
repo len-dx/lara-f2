@@ -52,15 +52,19 @@ final class santanderdirmodel: ObservableObject {
     let item: santanderitem
     let readsbx: Bool
     let writevfs: Bool
+    let browser: FileBrowserModel
+    let post: PostExploitModel
 
     var sort: santandersort = .az
     var showhidden = true
     var recsearch = false
 
-    init(item: santanderitem, readsbx: Bool, writevfs: Bool) {
+    init(item: santanderitem, readsbx: Bool, writevfs: Bool, browser: FileBrowserModel, post: PostExploitModel) {
         self.item = item
         self.readsbx = readsbx
         self.writevfs = writevfs
+        self.browser = browser
+        self.post = post
     }
 
     func load(query: String = "") {
@@ -71,8 +75,10 @@ final class santanderdirmodel: ObservableObject {
         let showhidden = showhidden
         let recsearch = recsearch
 
-        DispatchQueue.global(qos: .userInitiated).async {
-            let listing = santanderfs.listdir(item: item, readsbx: readsbx)
+        Task { @MainActor in
+            let listing = (post.isVFSReady || post.isSBXReady)
+                ? santanderfs.listdir(item: item, readsbx: readsbx, browser: browser, post: post)
+                : santanderlisting(items: [], empty: "VFS not ready.")
             let shown = santanderfs.filteritems(
                 all: listing.items,
                 base: item.path,
@@ -106,6 +112,7 @@ struct santanderdirview: View {
     let writevfs: Bool
 
     @EnvironmentObject private var nav: santandernav
+    @EnvironmentObject private var app: AppEnvironment
     @ObservedObject private var clip = santanderclip.shared
     @AppStorage("fmRecursiveSearch") private var recsearch = false
 
@@ -122,11 +129,11 @@ struct santanderdirview: View {
     @State private var shownewfile = false
     @State private var showvfsinfo = false
 
-    init(item: santanderitem, readsbx: Bool, writevfs: Bool) {
+    init(item: santanderitem, readsbx: Bool, writevfs: Bool, browser: FileBrowserModel, post: PostExploitModel) {
         self.item = item
         self.readsbx = readsbx
         self.writevfs = writevfs
-        _model = StateObject(wrappedValue: santanderdirmodel(item: item, readsbx: readsbx, writevfs: writevfs))
+        _model = StateObject(wrappedValue: santanderdirmodel(item: item, readsbx: readsbx, writevfs: writevfs, browser: browser, post: post))
     }
 
     var body: some View {
@@ -362,14 +369,14 @@ struct santanderdirview: View {
         .sheet(item: $chmoditem) { entry in
             santanderchmodsheet(item: entry) { mode in
                 santanderfs.clearImmutableIfPossible(atPath: entry.path)
-                let ok = entry.path.withCString { apfs_mod($0, mode) == 0 }
+                let ok = app.post.apfsMod(path: entry.path, mode: mode)
                 msg = santandermsg(title: "Chmod", text: ok ? "Operation completed." : "Operation failed.")
             }
         }
         .sheet(item: $chownitem) { entry in
             santanderchownsheet(item: entry) { uid, gid in
                 santanderfs.clearImmutableIfPossible(atPath: entry.path)
-                let ok = entry.path.withCString { apfs_own($0, uid, gid) == 0 }
+                let ok = app.post.apfsOwn(path: entry.path, uid: uid, gid: gid)
                 msg = santandermsg(title: "Chown", text: ok ? "Operation completed." : "Operation failed.")
             }
         }
@@ -566,11 +573,11 @@ struct santanderdirview: View {
         guard let clipitem = clip.item else { return }
 
         if writevfs && !entry.isdir && !clipitem.isdir {
-            let ok = laramgr.shared.vfsoverwritefromlocalpath(target: entry.path, source: clipitem.path)
-            if ok {
+            let result = model.browser.overwriteFile(target: entry.path, source: clipitem.path)
+            if result.ok {
                 model.load(query: query.trimmingCharacters(in: .whitespacesAndNewlines))
             } else {
-                msg = santandermsg(title: "Replace Failed", text: "VFS overwrite failed.")
+                msg = santandermsg(title: "Replace Failed", text: result.message)
             }
             return
         }
