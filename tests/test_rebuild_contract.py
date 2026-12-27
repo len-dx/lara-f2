@@ -50,6 +50,8 @@ class RebuildContractTests(unittest.TestCase):
         self.assertNotIn("isdeleting", varclean)
         self.assertIn("return FeatureScaffold(", system_color)
         self.assertIn('destination: OTAView()', tweaks)
+        self.assertIn("destination: ScreenTimeView()", tweaks)
+        self.assertNotIn("ScreenTimeView(mgr:", tweaks)
 
     def test_observableobject_files_import_combine(self):
         for relative_path in (
