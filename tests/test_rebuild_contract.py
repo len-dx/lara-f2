@@ -232,6 +232,76 @@ class RebuildContractTests(unittest.TestCase):
         self.assertIn("po_sbx_escape_state_is_valid", sbx)
         self.assertNotIn("gEscaped", sbx)
 
+    def test_apfs_vm_decrypt_have_no_remote_call_and_use_profile_offsets(self):
+        service_dir = ROOT / "lara" / "kexploit" / "postexploit"
+        files = {
+            name: service_dir / name
+            for name in (
+                "po_apfs.h", "po_apfs.m", "po_vm.h", "po_vm.m",
+                "po_decrypt.h", "po_decrypt.m",
+            )
+        }
+        for path in files.values():
+            self.assertTrue(path.exists(), f"missing service file: {path}")
+
+        apfs_header = files["po_apfs.h"].read_text(encoding="utf-8")
+        apfs = files["po_apfs.m"].read_text(encoding="utf-8")
+        vm_header = files["po_vm.h"].read_text(encoding="utf-8")
+        vm = files["po_vm.m"].read_text(encoding="utf-8")
+        decrypt_header = files["po_decrypt.h"].read_text(encoding="utf-8")
+        decrypt = files["po_decrypt.m"].read_text(encoding="utf-8")
+
+        for symbol in (
+            "po_get_vnode_for_path", "po_apfs_own", "po_apfs_mod",
+            "po_apfs_last_error",
+        ):
+            self.assertIn(symbol, apfs_header)
+        self.assertIn("struct vmshmem", vm_header)
+        self.assertIn("struct vmobj", vm_header)
+        for symbol in (
+            "vmgetobject", "vmmapremotepage", "vmmapiterateentries",
+            "vmmapfindentry",
+        ):
+            self.assertIn(symbol, vm_header)
+        for symbol in (
+            "po_decrypt_log_callback_t", "po_decrypt_progress_callback_t",
+            "po_decrypt_set_log_callback", "po_decrypt_set_progress_callback",
+            "po_decrypt_progress", "po_is_encrypted", "po_decrypt_binary_pid",
+            "po_decrypt_app", "po_decrypt_last_error",
+        ):
+            self.assertIn(symbol, decrypt_header)
+
+        for name, implementation in (
+            ("po_apfs.m", apfs), ("po_vm.m", vm), ("po_decrypt.m", decrypt),
+        ):
+            for forbidden in ("RemoteCall", "remote_", "findcachedataoff", "ThreadRop"):
+                with self.subTest(file=name, forbidden=forbidden):
+                    self.assertNotIn(forbidden, implementation)
+        self.assertIn("po_offsets()->", apfs)
+        self.assertIn("po_process", apfs)
+        self.assertIn("po_offsets()->", vm)
+        self.assertIn("po_offsets()->", decrypt)
+        self.assertIn("po_proc_by_pid", decrypt)
+        self.assertIn("po_task_for_proc", decrypt)
+        self.assertIn("po_vm_map_for_task", decrypt)
+
+    def test_decrypt_vm_and_output_failure_paths_release_and_rollback(self):
+        service_dir = ROOT / "lara" / "kexploit" / "postexploit"
+        decrypt = (service_dir / "po_decrypt.m").read_text(encoding="utf-8")
+        vm = (service_dir / "po_vm.m").read_text(encoding="utf-8")
+
+        self.assertIn("context->ncmds = commandCount", decrypt)
+        self.assertIn("mach_port_deallocate", decrypt)
+        self.assertIn("mach_port_deallocate", vm)
+        for field in ("oldRaw", "oldAlias"):
+            self.assertIn(field, vm)
+        self.assertIn("rollback", vm.lower())
+        self.assertIn("rename(", decrypt)
+        self.assertIn("mkstemp(", decrypt)
+        self.assertIn("fsync(", decrypt)
+        self.assertIn("close(", decrypt)
+        self.assertNotIn("O_TRUNC", decrypt)
+
 
 if __name__ == "__main__":
     unittest.main()
