@@ -491,6 +491,62 @@ class RebuildContractTests(unittest.TestCase):
         resources = project.split("/* Begin PBXResourcesBuildPhase section */", 1)[1].split("/* End PBXResourcesBuildPhase section */", 1)[0]
         self.assertIn("features.json", resources)
 
+    def test_new_shell_has_four_tabs_settings_and_feature_scaffold(self):
+        app_dir = ROOT / "lara" / "app"
+        shell_files = (
+            "AppShellView.swift", "DashboardView.swift", "FeatureCatalogView.swift",
+            "FeatureScaffold.swift", "SettingsView.swift", "LogsView.swift",
+        )
+        sources = {}
+        for name in shell_files:
+            path = app_dir / name
+            self.assertTrue(path.exists(), f"missing shell view: {path}")
+            sources[name] = path.read_text(encoding="utf-8")
+
+        shell = sources["AppShellView.swift"]
+        self.assertIn("TabView", shell)
+        for tab in ("Status", "Features", "Files", "Logs"):
+            with self.subTest(tab=tab):
+                self.assertIn(f'"{tab}"', shell)
+        self.assertIn(".sheet(", shell)
+
+        dashboard = sources["DashboardView.swift"]
+        for action in ("Run Exploit", "Retry Exploit", "Initialize System", "Respring", "Settings"):
+            with self.subTest(action=action):
+                self.assertIn(action, dashboard)
+        self.assertIn('app.settings.logsdisplaymode == "toolbar"', dashboard)
+        self.assertIn('app.settings.logsdisplaymode == "content"', dashboard)
+        self.assertIn("showingLogsSheet", dashboard)
+
+        scaffold = sources["FeatureScaffold.swift"]
+        for token in ("requirements", "Prerequisite", "capabilities", "StageState"):
+            with self.subTest(scaffold_token=token):
+                self.assertIn(token, scaffold)
+
+        settings = sources["SettingsView.swift"]
+        for forbidden in ("RemoteCall", "stashKRW", "OffsetManagement", "Modify Offsets"):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, settings)
+        for setting in ("selectedMethod", "appLanguage", "keepAlive", "loggerNoBS",
+                        "showFMInTabs", "selectedFMAppsDisplayMode", "fmRecursiveSearch",
+                        "importKernelcache", "clearKernelcache"):
+            with self.subTest(setting=setting):
+                self.assertIn(setting, settings)
+
+        logs = sources["LogsView.swift"]
+        for token in ("searchable", "UIPasteboard", "clear()", "ShareLink"):
+            with self.subTest(logs_token=token):
+                self.assertIn(token, logs)
+
+        for name, source in sources.items():
+            with self.subTest(shell_file=name):
+                self.assertNotIn("laramgr", source)
+
+        app_entry = (ROOT / "lara" / "lara.swift").read_text(encoding="utf-8")
+        for token in ("lara_autorun.log", "freopen(", "gAutorunMode = isAutorun"):
+            with self.subTest(app_entry_token=token):
+                self.assertIn(token, app_entry)
+
 
 if __name__ == "__main__":
     unittest.main()
