@@ -734,3 +734,16 @@
 "Writable" = "Writable";
 "write" = "write";
 "Your apps should now function properly." = "Your apps should now function properly.";
+"VFS prerequisite is not ready" = "VFS prerequisite is not ready";
+"SBX prerequisite is not ready" = "SBX prerequisite is not ready";
+"Unable to read property list" = "Unable to read property list";
+"Unable to serialize property list" = "Unable to serialize property list";
+"Written" = "Written";
+"Overwritten" = "Overwritten";
+"Decrypted" = "Decrypted";
+"VFS initialization failed" = "VFS initialization failed";
+"Sandbox initialization failed" = "Sandbox initialization failed";
+"Pocket Poster container hashes updated" = "Pocket Poster container hashes updated";
+"Required Apple app container was not found" = "Required Apple app container was not found";
+"Install Pocket Poster or LiveContainer first" = "Install Pocket Poster or LiveContainer first";
+"VFS is not ready or directory listing failed" = "VFS is not ready or directory listing failed";

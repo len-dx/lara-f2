@@ -361,5 +361,136 @@ class RebuildContractTests(unittest.TestCase):
         self.assertNotIn('run_check(@"decrypt", false', selftest)
 
 
+    def test_swift_models_define_required_types_and_avoid_laramgr(self):
+        model_dir = ROOT / "lara" / "app" / "models"
+        expected = {
+            "KernelSessionModel.swift": ("KernelStage", "KernelSessionModel", "onTeardown", "po_offsets_init_from_profile", "ds_request_cancel", "ds_fini"),
+            "PostExploitModel.swift": ("SystemInitMode", "StageState", "PostExploitCapability", "OperationResult", "DirectoryEntry", "PostExploitModel", "setDecryptCallbacks", "decryptProgress", "po_vfs_", "po_sbx_", "po_apfs_", "po_decrypt_", "po_launchd_"),
+            "FileBrowserModel.swift": ("FileBrowserModel", "listDirectory", "readFile", "writeFile", "overwriteFile", "zeroFile"),
+            "FeatureCatalog.swift": ("FeatureDescriptor", "FeatureScreen", "FeatureCatalog", "visibleFeatures", "verification:"),
+            "FeatureVerificationStore.swift": ("FeatureVerificationStore", "verifiedProfileIDs", "isVerified", "features.json"),
+            "LogStore.swift": ("LogStore", "func log(", "func clear(", "var logs:"),
+            "SettingsStore.swift": ("SettingsStore", "selectedMethod", "logsdisplaymode", "loggerNoBS", "keepAlive", "appLanguage"),
+        }
+        for name, tokens in expected.items():
+            path = model_dir / name
+            self.assertTrue(path.exists(), f"missing Swift model: {path}")
+            source = path.read_text(encoding="utf-8")
+            self.assertNotIn("laramgr.shared", source)
+            for token in tokens:
+                with self.subTest(file=name, token=token):
+                    self.assertIn(token, source)
+
+        environment_path = ROOT / "lara" / "app" / "AppEnvironment.swift"
+        self.assertTrue(environment_path.exists(), f"missing AppEnvironment: {environment_path}")
+        environment = environment_path.read_text(encoding="utf-8")
+        for token in ("AppEnvironment", "let kernel:", "let post:", "let files:", "let logs:", "let settings:", "let catalog:", "onTeardown", "post?.reset()", "handleScenePhase"):
+            with self.subTest(environment_token=token):
+                self.assertIn(token, environment)
+        self.assertNotIn("laramgr.shared", environment)
+
+
+    def test_model_lifecycle_resets_readiness_and_gates_blocking_operations(self):
+        models = ROOT / "lara" / "app" / "models"
+        kernel = (models / "KernelSessionModel.swift").read_text(encoding="utf-8")
+        post = (models / "PostExploitModel.swift").read_text(encoding="utf-8")
+        environment = (ROOT / "lara" / "app" / "AppEnvironment.swift").read_text(encoding="utf-8")
+        self.assertLess(kernel.index("offsets_init()"), kernel.index("po_offsets_init_from_profile()"))
+        self.assertIn("workQueue.async", kernel)
+        self.assertIn("ds_fini()", kernel)
+        self.assertIn("kernelBase = 0", kernel)
+        self.assertIn("kernelSlide = 0", kernel)
+        self.assertIn("shouldReinitializeOnForeground", kernel)
+        self.assertIn("capabilities = []", post)
+        self.assertIn("vfsState = .notStarted", post)
+        self.assertIn("sbxState = .notStarted", post)
+        self.assertIn("isVFSReady else", post)
+        self.assertIn("workQueue.sync", post)
+        self.assertIn("operationGeneration", post)
+        self.assertGreaterEqual(post.count("guard token == self.operationGeneration else { return }"), 2)
+        for initializer, nextMethod in (("initializeVFS", "escapeSandbox"), ("escapeSandbox", "reset")):
+            body = post.split(f"func {initializer}(", 1)[1].split(f"\n    func {nextMethod}(", 1)[0]
+            self.assertIn("let token = operationGeneration", body)
+            self.assertLess(body.index("guard token == self.operationGeneration else { return }"), body.index("completion?(ok)"))
+        self.assertIn("clearDecryptHandlers()", post)
+        self.assertIn("decryptLogHandler = nil", post)
+        self.assertIn("decryptProgressHandler = nil", post)
+        self.assertIn("kernel.onTeardown", environment)
+        self.assertIn("post?.reset()", environment)
+
+
+    def test_feature_visibility_requires_exact_profile_and_all_capabilities(self):
+        store = (ROOT / "lara" / "app" / "models" / "FeatureVerificationStore.swift").read_text(encoding="utf-8")
+        catalog = (ROOT / "lara" / "app" / "models" / "FeatureCatalog.swift").read_text(encoding="utf-8")
+        self.assertIn("verifiedProfiles", store)
+        self.assertIn("return []", store)
+        self.assertIn("isVerified(featureID:", catalog)
+        self.assertIn("requirements.isSubset(of: capabilities)", catalog)
+        descriptor_ids = re.findall(r'\.init\(id: "([^"]+)"', catalog)
+        self.assertEqual(sorted(descriptor_ids), sorted(KEPT_FEATURE_IDS))
+
+        post = (ROOT / "lara" / "app" / "models" / "PostExploitModel.swift").read_text(encoding="utf-8")
+        encrypted = post.split("func isEncrypted(", 1)[1].split("\n    func decryptBinary", 1)[0]
+        self.assertIn("if result >= 0", encrypted)
+        self.assertIn("return result > 0", encrypted)
+        self.assertNotIn("return result != 0", encrypted)
+        self.assertIn("func refreshLaunchdCapability()", post)
+        self.assertIn("if isVFSReady && isSBXReady", post)
+        self.assertGreaterEqual(post.count("refreshLaunchdCapability()"), 3)
+        for method in ("setOTADisabled", "screenTimeDisable", "screenTimeEnable"):
+            body = post.split(f"func {method}(", 1)[1].split("\n    }", 1)[0]
+            self.assertIn("guard isVFSReady, isSBXReady", body, method)
+
+    def test_model_messages_are_localized_in_all_supported_languages(self):
+        keys = (
+            "VFS prerequisite is not ready", "SBX prerequisite is not ready",
+            "Unable to read property list", "Unable to serialize property list",
+            "Written", "Overwritten", "Decrypted", "VFS initialization failed",
+            "Sandbox initialization failed", "Pocket Poster container hashes updated",
+            "Required Apple app container was not found",
+            "Install Pocket Poster or LiveContainer first",
+            "VFS is not ready or directory listing failed",
+        )
+        for locale in ("en", "zh-Hans", "zh-Hant"):
+            table = (ROOT / "lara" / f"{locale}.lproj" / "Localizable.strings").read_text(encoding="utf-8-sig")
+            for key in keys:
+                with self.subTest(locale=locale, key=key):
+                    self.assertRegex(table, r'(?m)^"' + re.escape(key) + r'"\s*=\s*".+";', msg=f"missing {key} in {locale}")
+
+    def test_c_callback_registrations_use_noncapturing_trampolines(self):
+        models = ROOT / "lara" / "app" / "models"
+        kernel = (models / "KernelSessionModel.swift").read_text(encoding="utf-8")
+        post = (models / "PostExploitModel.swift").read_text(encoding="utf-8")
+        trampolines = (models / "CFunctionCallbackRegistry.swift").read_text(encoding="utf-8")
+        self.assertIn("func kernelLogTrampoline(", trampolines)
+        self.assertIn("func kernelProgressTrampoline(", trampolines)
+        self.assertIn("func kernelStatusTrampoline(", trampolines)
+        self.assertIn("func decryptLogTrampoline(", trampolines)
+        self.assertIn("func decryptProgressTrampoline(", trampolines)
+        self.assertIn("ds_set_log_callback(kernelLogTrampoline)", kernel)
+        self.assertIn("ds_set_progress_callback(kernelProgressTrampoline)", kernel)
+        self.assertIn("ds_set_status_callback(kernelStatusTrampoline)", kernel)
+        self.assertIn("po_decrypt_set_log_callback(decryptLogTrampoline)", post)
+        self.assertIn("po_decrypt_set_progress_callback(decryptProgressTrampoline)", post)
+        for source in (kernel, post):
+            for forbidden in (
+                "ds_set_log_callback {", "ds_set_progress_callback {",
+                "ds_set_status_callback {", "po_decrypt_set_log_callback {",
+                "po_decrypt_set_progress_callback {",
+            ):
+                self.assertNotIn(forbidden, source)
+        self.assertIn("[weak self]", kernel)
+        self.assertIn("[weak self]", post)
+        self.assertIn("clearKernelHandlers", kernel)
+        self.assertIn("func clearDecryptHandlers()", trampolines)
+        self.assertIn("CFunctionCallbackRegistry.shared.clearDecryptHandlers()", post)
+
+    def test_pbxproj_bundles_verification_manifest(self):
+        project = (ROOT / "lara.xcodeproj" / "project.pbxproj").read_text(encoding="utf-8")
+        self.assertIn("features.json", project)
+        resources = project.split("/* Begin PBXResourcesBuildPhase section */", 1)[1].split("/* End PBXResourcesBuildPhase section */", 1)[0]
+        self.assertIn("features.json", resources)
+
+
 if __name__ == "__main__":
     unittest.main()

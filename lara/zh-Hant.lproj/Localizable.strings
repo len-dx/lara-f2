@@ -734,3 +734,16 @@
 "Writable" = "可寫";
 "write" = "唯寫";
 "Your apps should now function properly." = "你的應用現在應可正常工作。";
+"VFS prerequisite is not ready" = "VFS 尚未就緒";
+"SBX prerequisite is not ready" = "SBX 尚未就緒";
+"Unable to read property list" = "無法讀取屬性清單";
+"Unable to serialize property list" = "無法序列化屬性清單";
+"Written" = "已寫入";
+"Overwritten" = "已覆寫";
+"Decrypted" = "已解密";
+"VFS initialization failed" = "VFS 初始化失敗";
+"Sandbox initialization failed" = "沙盒初始化失敗";
+"Pocket Poster container hashes updated" = "Pocket Poster 容器雜湊已更新";
+"Required Apple app container was not found" = "找不到必要的 Apple App 容器";
+"Install Pocket Poster or LiveContainer first" = "請先安裝 Pocket Poster 或 LiveContainer";
+"VFS is not ready or directory listing failed" = "VFS 尚未就緒或目錄清單失敗";
