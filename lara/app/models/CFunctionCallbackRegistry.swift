@@ -69,21 +69,21 @@ final class CFunctionCallbackRegistry: @unchecked Sendable {
     }
 }
 
-func kernelLogTrampoline(_ message: UnsafePointer<CChar>?) {
+nonisolated func kernelLogTrampoline(_ message: UnsafePointer<CChar>?) {
     guard let message else { return }
     CFunctionCallbackRegistry.shared.emitKernelLog(String(cString: message))
 }
-func kernelProgressTrampoline(_ progress: Double) {
+nonisolated func kernelProgressTrampoline(_ progress: Double) {
     CFunctionCallbackRegistry.shared.emitKernelProgress(progress)
 }
-func kernelStatusTrampoline(_ status: UnsafePointer<CChar>?) {
+nonisolated func kernelStatusTrampoline(_ status: UnsafePointer<CChar>?) {
     guard let status else { return }
     CFunctionCallbackRegistry.shared.emitKernelStatus(String(cString: status))
 }
-func decryptLogTrampoline(_ message: UnsafePointer<CChar>?) {
+nonisolated func decryptLogTrampoline(_ message: UnsafePointer<CChar>?) {
     guard let message else { return }
     CFunctionCallbackRegistry.shared.emitDecryptLog(String(cString: message))
 }
-func decryptProgressTrampoline(_ progress: Double) {
+nonisolated func decryptProgressTrampoline(_ progress: Double) {
     CFunctionCallbackRegistry.shared.emitDecryptProgress(progress)
 }

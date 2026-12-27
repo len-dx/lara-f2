@@ -6,13 +6,13 @@ final class FeatureVerificationStore {
     private struct ManifestFeature: Decodable { let id: String; let title: String; let category: String; let requirements: [String]; let verifiedProfiles: [String] }
     private let profileIDsByFeature: [String: Set<String>]
     init(bundle: Bundle = .main) {
-        guard let url = bundle.url(forResource: String(manifestResource.dropLast(5)), withExtension: "json"),
+        guard let url = bundle.url(forResource: String(Self.manifestResource.dropLast(5)), withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let manifest = try? JSONDecoder().decode(Manifest.self, from: data), manifest.schema == 1 else {
             profileIDsByFeature = [:]
             return
         }
-        let featureIDs = manifest.features.map(\.id)
+        let featureIDs = manifest.features.map { $0.id }
         guard Set(featureIDs).count == featureIDs.count else {
             profileIDsByFeature = [:]
             return

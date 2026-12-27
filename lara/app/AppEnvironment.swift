@@ -7,7 +7,7 @@ final class AppEnvironment: ObservableObject {
     let post: PostExploitModel
     let files: FileBrowserModel
     let logs: LogStore
-    let settings: SettingsStore
+    @Published var settings: SettingsStore
     let catalog: FeatureCatalog
     let identity: DeviceIdentity
     @Published var showRespringOverlay = false

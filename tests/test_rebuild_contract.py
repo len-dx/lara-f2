@@ -20,6 +20,20 @@ DROPPED_FEATURE_IDS = ["remote.remotecall", "tweak.jit", "tweak.darkboard",
 
 
 class RebuildContractTests(unittest.TestCase):
+    def test_new_swift_models_are_wired_to_post_exploit_headers_and_settings(self):
+        bridging = (ROOT / "lara/lara-Bridging-Header.h").read_text(encoding="utf-8")
+        environment = (ROOT / "lara/app/AppEnvironment.swift").read_text(encoding="utf-8")
+        callbacks = (ROOT / "lara/app/models/CFunctionCallbackRegistry.swift").read_text(encoding="utf-8")
+        for header in ("po_offsets.h", "po_vfs.h", "po_sbx.h", "po_process.h", "po_apfs.h",
+                       "po_vm.h", "po_decrypt.h", "po_launchd.h", "po_selftest.h"):
+            with self.subTest(header=header):
+                self.assertIn(header, bridging)
+        self.assertIn("@Published var settings: SettingsStore", environment)
+        for trampoline in ("kernelLogTrampoline", "kernelProgressTrampoline", "kernelStatusTrampoline",
+                           "decryptLogTrampoline", "decryptProgressTrampoline"):
+            with self.subTest(trampoline=trampoline):
+                self.assertRegex(callbacks, rf"nonisolated func {trampoline}\b")
+
     def test_migrated_view_calls_match_current_types(self):
         apps = (ROOT / "lara/views/tweaks/AppsView.swift").read_text(encoding="utf-8")
         passcode = (ROOT / "lara/views/tweaks/passcode/PasscodeView.swift").read_text(encoding="utf-8")
@@ -503,7 +517,7 @@ class RebuildContractTests(unittest.TestCase):
         environment_path = ROOT / "lara" / "app" / "AppEnvironment.swift"
         self.assertTrue(environment_path.exists(), f"missing AppEnvironment: {environment_path}")
         environment = environment_path.read_text(encoding="utf-8")
-        for token in ("AppEnvironment", "let kernel:", "let post:", "let files:", "let logs:", "let settings:", "let catalog:", "onTeardown", "post?.reset()", "handleScenePhase"):
+        for token in ("AppEnvironment", "let kernel:", "let post:", "let files:", "let logs:", "@Published var settings:", "let catalog:", "onTeardown", "post?.reset()", "handleScenePhase"):
             with self.subTest(environment_token=token):
                 self.assertIn(token, environment)
         self.assertNotIn("laramgr.shared", environment)
