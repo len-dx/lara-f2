@@ -20,6 +20,20 @@ DROPPED_FEATURE_IDS = ["remote.remotecall", "tweak.jit", "tweak.darkboard",
 
 
 class RebuildContractTests(unittest.TestCase):
+    def test_migrated_view_calls_match_current_types(self):
+        apps = (ROOT / "lara/views/tweaks/AppsView.swift").read_text(encoding="utf-8")
+        passcode = (ROOT / "lara/views/tweaks/passcode/PasscodeView.swift").read_text(encoding="utf-8")
+        varclean = (ROOT / "lara/views/tweaks/VarCleanView.swift").read_text(encoding="utf-8")
+        system_color = (ROOT / "lara/views/tweaks/SystemColor.swift").read_text(encoding="utf-8")
+        tweaks = (ROOT / "lara/views/tweaks/TweaksView.swift").read_text(encoding="utf-8")
+
+        self.assertIn("for appName in apps", apps)
+        self.assertIn("PasscodeView.matchingPasscodeImages(", passcode)
+        self.assertNotIn("PasscodeThemeManager.matchingPasscodeImages(", passcode)
+        self.assertNotIn("isdeleting", varclean)
+        self.assertIn("return FeatureScaffold(", system_color)
+        self.assertIn('destination: OTAView()', tweaks)
+
     def test_observableobject_files_import_combine(self):
         for relative_path in (
             "lara/app/models/SettingsStore.swift",

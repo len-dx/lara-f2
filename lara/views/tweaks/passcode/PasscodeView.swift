@@ -421,7 +421,7 @@ struct PasscodeView: View {
                 return
             }
             let targets = await Task.detached(priority: .userInitiated) {
-                await PasscodeThemeManager.matchingPasscodeImages(basePath: basePath, post: post)
+                await PasscodeView.matchingPasscodeImages(basePath: basePath, post: post)
             }.value
             let total = max(Double(selectedKeys.count), 1.0)
             var successCount = 0

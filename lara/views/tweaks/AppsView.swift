@@ -72,8 +72,8 @@ struct AppsView: View {
                 guard fm.fileExists(atPath: dir, isDirectory: &isDir), isDir.boolValue else { continue }
                 guard let apps = try? fm.contentsOfDirectory(atPath: dir) else { continue }
 
-                for app in apps where app.hasSuffix(".app") {
-                    let bundlepath = dir + "/" + app
+                for appName in apps where appName.hasSuffix(".app") {
+                    let bundlepath = dir + "/" + appName
 
                     let normalized = bundlepath.hasPrefix("/private/")
                         ? String(bundlepath.dropFirst(8))
@@ -156,8 +156,8 @@ struct AppsView: View {
                 guard fm.fileExists(atPath: dir, isDirectory: &isDir), isDir.boolValue else { continue }
                 guard let apps = try? fm.contentsOfDirectory(atPath: dir) else { continue }
 
-                for app in apps where app.hasSuffix(".app") {
-                    let bundlepath = dir + "/" + app
+                for appName in apps where appName.hasSuffix(".app") {
+                    let bundlepath = dir + "/" + appName
                     
                     let normalizedPath = bundlepath.hasPrefix("/private/")
                         ? String(bundlepath.dropFirst(8))
@@ -171,7 +171,7 @@ struct AppsView: View {
                     let name =
                         (info?["CFBundleDisplayName"] as? String) ??
                         (info?["CFBundleName"] as? String) ??
-                        app
+                        appName
                     
                     let bundleid = (info?["CFBundleIdentifier"] as? String) ?? "unknown"
 

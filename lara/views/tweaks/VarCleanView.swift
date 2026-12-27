@@ -76,7 +76,7 @@ struct VarCleanView: View {
                         Image(systemName: "arrow.clockwise")
                     }
                 }
-                .disabled(isrefreshing || isdeleting)
+                .disabled(isrefreshing)
 
             }
         }

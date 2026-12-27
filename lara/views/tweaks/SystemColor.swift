@@ -162,7 +162,7 @@ struct SystemColor: View {
     let syspath = "/System/Library/PrivateFrameworks/CoreUI.framework/DesignLibrary-iOS.bundle/iOSRepositories/DarkStandard.car"
 
     var body: some View {
-        FeatureScaffold(feature: .init(id: "tweak.systemcolor", title: "SystemColor Patcher", category: "tweaks", requirements: [.vfs], screen: .systemColor)) {
+        return FeatureScaffold(feature: .init(id: "tweak.systemcolor", title: "SystemColor Patcher", category: "tweaks", requirements: [.vfs], screen: .systemColor)) {
         NavigationStack {
             List {
                 Section {
