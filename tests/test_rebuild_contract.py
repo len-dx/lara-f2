@@ -53,6 +53,13 @@ class RebuildContractTests(unittest.TestCase):
         self.assertIn("destination: ScreenTimeView()", tweaks)
         self.assertNotIn("ScreenTimeView(mgr:", tweaks)
 
+    def test_async_encryption_result_uses_c_int32_and_darkboard_fails_closed(self):
+        post_model = (ROOT / "lara/app/models/PostExploitModel.swift").read_text(encoding="utf-8")
+        icon_manager = (ROOT / "lara/classes/tweaks/darkboard/IconThemeManager.swift").read_text(encoding="utf-8")
+        self.assertIn("CheckedContinuation<Int32, Never>", post_model)
+        self.assertNotIn("SantanderChown", icon_manager)
+        self.assertIn("Icon theme writes are unavailable in the data-only backend.", icon_manager)
+
     def test_observableobject_files_import_combine(self):
         for relative_path in (
             "lara/app/models/SettingsStore.swift",
