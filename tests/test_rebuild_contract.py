@@ -44,6 +44,51 @@ class RebuildContractTests(unittest.TestCase):
         for dropped_id in DROPPED_FEATURE_IDS:
             self.assertNotIn(dropped_id, ids)
 
+    def test_offsets_service_declares_all_fields_and_no_legacy_macros(self):
+        offsets_dir = ROOT / "lara" / "kexploit" / "postexploit"
+        header_path = offsets_dir / "po_offsets.h"
+        implementation_path = offsets_dir / "po_offsets.m"
+        self.assertTrue(header_path.exists(), f"missing offsets header: {header_path}")
+        self.assertTrue(
+            implementation_path.exists(),
+            f"missing offsets implementation: {implementation_path}",
+        )
+
+        header = header_path.read_text(encoding="utf-8")
+        implementation = implementation_path.read_text(encoding="utf-8")
+        fields = (
+            "proc_proc_ro", "proc_pid", "proc_name", "proc_list_next", "proc_fd",
+            "proc_flag", "proc_ro_task", "proc_ro_ucred", "ucred_label",
+            "label_sandbox", "sandbox_ext_set", "sandbox_ext_data",
+            "sandbox_ext_datalen", "vnode_type", "vnode_name", "vnode_parent",
+            "vnode_mount", "vnode_data", "vnode_ncchildren", "vnode_nclinks",
+            "vnode_ubc", "namecache_next", "namecache_prev", "namecache_dvp",
+            "namecache_vp", "namecache_name", "vm_map_hdr", "vm_header_first",
+            "vm_header_nentries", "vm_entry_next", "vm_entry_start",
+            "vm_entry_end", "vm_entry_flags", "task_itk_space", "task_map",
+            "task_threads_next", "task_exc_guard", "ipc_space_table",
+            "ipc_entry_object", "ipc_entry_size",
+        )
+        self.assertIn("LaraStructureOffsets", header)
+        for field in fields:
+            with self.subTest(field=field):
+                self.assertIn(field, header)
+        self.assertIn("po_offsets_init_from_profile", header)
+        self.assertIn("po_offsets_validate", header)
+
+        self.assertTrue(
+            "lara_profile_is_kptr" in implementation
+            or "off_proc_p_proc_ro" in implementation,
+            "offset implementation must consume signed profile state",
+        )
+        for prefix in ("OV_", "ONC_", "OP_", "OFF_"):
+            self.assertNotIn(f"#define {prefix}", implementation)
+        self.assertIn("const uint32_t values[]", implementation)
+        self.assertNotIn("(const uint32_t *)&gStructureOffsets", implementation)
+        for field in fields:
+            with self.subTest(validated_field=field):
+                self.assertIn(f"gStructureOffsets.{field}", implementation)
+
 
 if __name__ == "__main__":
     unittest.main()
