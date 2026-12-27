@@ -68,7 +68,7 @@ enum santanderfs {
         }
         let items = entries.map { entry in
             let full = item.path == "/" ? "/" + entry.name : item.path + "/" + entry.name
-            return santanderitem(path: full, isdir: entry.isDir)
+            return santanderitem(path: full, isdir: entry.isDirectory)
         }
 
         return santanderlisting(items: items, empty: items.isEmpty ? "Directory is empty." : nil)

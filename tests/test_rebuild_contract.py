@@ -82,6 +82,8 @@ class RebuildContractTests(unittest.TestCase):
         helper = sources["lara/views/fm/FileSystemHelpers.swift"]
         self.assertIn("FileBrowserModel", helper)
         self.assertIn("PostExploitModel", helper)
+        self.assertIn("entry.isDirectory", helper)
+        self.assertNotRegex(helper, r"\.isDir\b")
         info_sheet = sources["lara/views/fm/FileInfoSheet.swift"]
         self.assertIn("AppEnvironment", info_sheet)
         self.assertIn("app.post.isVFSReady", info_sheet)
