@@ -404,8 +404,7 @@ class RebuildContractTests(unittest.TestCase):
         self.assertIn("struct vmshmem", vm_header)
         self.assertIn("struct vmobj", vm_header)
         for symbol in (
-            "vmgetobject", "vmmapremotepage", "vmmapiterateentries",
-            "vmmapfindentry",
+            "vmgetobject", "po_vm_map_shared_page", "po_vm_iterate_entries",
         ):
             self.assertIn(symbol, vm_header)
         for symbol in (
