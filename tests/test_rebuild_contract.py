@@ -89,6 +89,38 @@ class RebuildContractTests(unittest.TestCase):
             with self.subTest(validated_field=field):
                 self.assertIn(f"gStructureOffsets.{field}", implementation)
 
+    def test_process_service_is_profile_driven_and_removes_socket_recovery(self):
+        process_dir = ROOT / "lara" / "kexploit" / "postexploit"
+        header_path = process_dir / "po_process.h"
+        implementation_path = process_dir / "po_process.m"
+        self.assertTrue(header_path.exists(), f"missing process header: {header_path}")
+        self.assertTrue(
+            implementation_path.exists(),
+            f"missing process implementation: {implementation_path}",
+        )
+
+        header = header_path.read_text(encoding="utf-8")
+        implementation = implementation_path.read_text(encoding="utf-8")
+        symbols = (
+            "po_self_proc", "po_self_task", "po_proc_by_pid", "po_proc_by_name",
+            "po_task_for_proc", "po_vm_map_for_task", "po_ipc_space_for_task",
+            "po_proc_entry_t", "po_list_processes", "po_free_processes",
+            "po_process_last_error",
+        )
+        for symbol in symbols:
+            with self.subTest(symbol=symbol):
+                self.assertIn(symbol, header)
+
+        for forbidden in ("ds_get_rw_socket_pcb", "procbyidsock", "hardcoded"):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, implementation.lower())
+        self.assertIn("po_offsets()", implementation)
+        self.assertIn("ksym(", implementation)
+        self.assertTrue(
+            "1024" in implementation or "4096" in implementation,
+            "process walks must have a finite bound",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
