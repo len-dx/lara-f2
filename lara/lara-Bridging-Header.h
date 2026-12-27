@@ -27,7 +27,6 @@
 #import "postexploit/po_sbx.h"
 #import "postexploit/po_process.h"
 #import "postexploit/po_apfs.h"
-#import "postexploit/po_vm.h"
 #import "postexploit/po_decrypt.h"
 #import "postexploit/po_launchd.h"
 #import "postexploit/po_selftest.h"

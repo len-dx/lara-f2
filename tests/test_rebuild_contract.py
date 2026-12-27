@@ -25,9 +25,12 @@ class RebuildContractTests(unittest.TestCase):
         environment = (ROOT / "lara/app/AppEnvironment.swift").read_text(encoding="utf-8")
         callbacks = (ROOT / "lara/app/models/CFunctionCallbackRegistry.swift").read_text(encoding="utf-8")
         for header in ("po_offsets.h", "po_vfs.h", "po_sbx.h", "po_process.h", "po_apfs.h",
-                       "po_vm.h", "po_decrypt.h", "po_launchd.h", "po_selftest.h"):
+                       "po_decrypt.h", "po_launchd.h", "po_selftest.h"):
             with self.subTest(header=header):
                 self.assertIn(header, bridging)
+        # RemoteCall.h already declares struct vmshmem. po_vm.h redeclares it and is
+        # only needed by Objective-C post-exploit sources, so keep it out of the PCH.
+        self.assertNotIn("postexploit/po_vm.h", bridging)
         self.assertIn("@Published var settings: SettingsStore", environment)
         for trampoline in ("kernelLogTrampoline", "kernelProgressTrampoline", "kernelStatusTrampoline",
                            "decryptLogTrampoline", "decryptProgressTrampoline"):
