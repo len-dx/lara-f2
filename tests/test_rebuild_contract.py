@@ -1,4 +1,5 @@
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -120,6 +121,64 @@ class RebuildContractTests(unittest.TestCase):
             "1024" in implementation or "4096" in implementation,
             "process walks must have a finite bound",
         )
+
+    def test_vfs_service_fails_closed_and_has_no_xpf_or_legacy_macro(self):
+        vfs_dir = ROOT / "lara" / "kexploit" / "postexploit"
+        header_path = vfs_dir / "po_vfs.h"
+        implementation_path = vfs_dir / "po_vfs.m"
+        self.assertTrue(header_path.exists(), f"missing VFS header: {header_path}")
+        self.assertTrue(
+            implementation_path.exists(),
+            f"missing VFS implementation: {implementation_path}",
+        )
+
+        header = header_path.read_text(encoding="utf-8")
+        implementation = implementation_path.read_text(encoding="utf-8")
+        symbols = (
+            "po_vfs_entry_t", "po_vfs_log_callback_t",
+            "po_vfs_progress_callback_t", "po_vfs_set_log_callback",
+            "po_vfs_set_progress_callback", "po_vfs_init", "po_vfs_is_ready",
+            "po_vfs_listdir", "po_vfs_freelisting", "po_vfs_read",
+            "po_vfs_write", "po_vfs_filesize", "po_vfs_overwrite_file",
+            "po_vfs_overwrite_bytes", "po_vfs_zero_file", "po_vfs_zero_page",
+            "po_vfs_last_error",
+        )
+        for symbol in symbols:
+            with self.subTest(symbol=symbol):
+                self.assertIn(symbol, header)
+
+        for forbidden in (
+            "xpf.h", "#define OV_", "#define ONC_", "#define OP_",
+            "#define OFF_", "resolvekernoffsets", "dlkcache",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, implementation)
+
+        self.assertIn('ksym("rootvnode")', implementation)
+        self.assertIn("po_offsets()", implementation)
+        self.assertIn("po_offsets_validate", implementation)
+        self.assertIn("krw_", implementation)
+        self.assertIn("lara_profile_is_kernel_va", implementation)
+        self.assertNotIn("0xfffffe0000000000", implementation)
+        self.assertNotIn("0xffff800000000000", implementation)
+        for function in (
+            "po_vfs_listdir", "po_vfs_read", "po_vfs_write",
+            "po_vfs_filesize", "po_vfs_overwrite_file",
+            "po_vfs_overwrite_bytes", "po_vfs_zero_file", "po_vfs_zero_page",
+        ):
+            with self.subTest(guarded_function=function):
+                match = re.search(
+                    r"\n(?:int64_t|int|bool|void)\s+" + re.escape(function) + r"\(",
+                    implementation,
+                )
+                self.assertIsNotNone(match, f"missing definition for {function}")
+                body = implementation[match.end():].split("\n}", 1)[0]
+                self.assertIn("operation_ready(", body)
+        self.assertIn("po_vfs_is_ready()", implementation)
+        self.assertIn("po_offsets_validate", implementation)
+        init_body = implementation.split("po_vfs_init(", 1)[1].split("\n}", 1)[0]
+        self.assertIn('ksym("rootvnode")', init_body)
+        self.assertIn("offsets_ready()", init_body)
 
 
 if __name__ == "__main__":
