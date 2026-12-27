@@ -180,6 +180,58 @@ class RebuildContractTests(unittest.TestCase):
         self.assertIn('ksym("rootvnode")', init_body)
         self.assertIn("offsets_ready()", init_body)
 
+    def test_sbx_service_removes_elevate_and_remote_call(self):
+        sbx_dir = ROOT / "lara" / "kexploit" / "postexploit"
+        header_path = sbx_dir / "po_sbx.h"
+        implementation_path = sbx_dir / "po_sbx.m"
+        self.assertTrue(header_path.exists(), f"missing sandbox header: {header_path}")
+        self.assertTrue(
+            implementation_path.exists(),
+            f"missing sandbox implementation: {implementation_path}",
+        )
+
+        header = header_path.read_text(encoding="utf-8")
+        implementation = implementation_path.read_text(encoding="utf-8")
+        for symbol in (
+            "po_sbx_escape", "po_sbx_set_log_callback", "po_sbx_get_token",
+            "po_sbx_copy_token", "po_sbx_issue_token", "po_sbx_free_string",
+            "po_sbx_last_error",
+        ):
+            with self.subTest(symbol=symbol):
+                self.assertIn(symbol, header)
+
+        for forbidden in (
+            "sbx_elevate", "RemoteCall", "#define OFF_PROC_",
+            "#define OFF_UCRED_", "#define OFF_LABEL_", "#define OFF_SANDBOX_",
+            "#define OFF_EXT_",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, implementation)
+        self.assertIn("po_offsets()->", implementation)
+        self.assertIn("po_self_proc()", implementation)
+
+    def test_sbx_node_offsets_live_in_audited_layout_and_allow_zero_next(self):
+        offsets_dir = ROOT / "lara" / "kexploit" / "postexploit"
+        header = (offsets_dir / "po_offsets.h").read_text(encoding="utf-8")
+        offsets = (offsets_dir / "po_offsets.m").read_text(encoding="utf-8")
+        sbx = (offsets_dir / "po_sbx.m").read_text(encoding="utf-8")
+
+        for field in ("sbx_node_next", "sbx_node_extension", "sbx_node_class"):
+            with self.subTest(field=field):
+                self.assertIn(field, header)
+                self.assertIn(f".{field} =", offsets)
+                self.assertIn(f"po_offsets()->{field}", sbx)
+        self.assertIn(".sbx_node_next = 0", offsets)
+        self.assertIn("sbx_node_next != 0", offsets)
+        self.assertIn("known zero", offsets.lower())
+        for hardcoded in (
+            "PO_SBX_NODE_NEXT", "PO_SBX_NODE_EXTENSION", "PO_SBX_NODE_CLASS",
+        ):
+            with self.subTest(hardcoded=hardcoded):
+                self.assertNotIn(hardcoded, sbx)
+        self.assertIn("po_sbx_escape_state_is_valid", sbx)
+        self.assertNotIn("gEscaped", sbx)
+
 
 if __name__ == "__main__":
     unittest.main()
