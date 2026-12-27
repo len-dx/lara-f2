@@ -37,14 +37,7 @@ struct santanderlisting {
     let empty: String?
 }
 
-enum SantanderChown {
-    static func chown(path: String, uid: UInt32, gid: UInt32) -> Bool {
-        path.withCString {
-            apfs_own($0, uid, gid) == 0
-        }
-    }
-}
-
+@MainActor
 enum santanderfs {
     static func clearImmutableIfPossible(atPath path: String) {
         guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 16 else {
@@ -62,24 +55,20 @@ enum santanderfs {
         try FileManager.default.removeItem(atPath: path)
     }
 
-    static func listdir(item: santanderitem, readsbx: Bool) -> santanderlisting {
+    static func listdir(item: santanderitem, readsbx: Bool, browser: FileBrowserModel, post: PostExploitModel) -> santanderlisting {
         guard item.isdir else { return santanderlisting(items: [], empty: "Not a directory.") }
+        guard post.isVFSReady || post.isSBXReady else { return santanderlisting(items: [], empty: "VFS not ready.") }
 
         if readsbx {
             return listsbx(item: item)
         }
 
-        let mgr = laramgr.shared
-        guard mgr.vfsready else {
+        guard let entries = browser.listDirectory(path: item.path) else {
             return santanderlisting(items: [], empty: "VFS not ready.")
         }
-        guard let entries = mgr.vfslistdir(path: item.path) else {
-            return santanderlisting(items: [], empty: "Unable to list directory.")
-        }
-
         let items = entries.map { entry in
             let full = item.path == "/" ? "/" + entry.name : item.path + "/" + entry.name
-            return santanderitem(path: full, isdir: entry.isDir)
+            return santanderitem(path: full, isdir: entry.isDirectory)
         }
 
         return santanderlisting(items: items, empty: items.isEmpty ? "Directory is empty." : nil)
@@ -277,19 +266,19 @@ enum santanderfs {
         return info
     }
 
-    static func loadfile(item: santanderitem, readsbx: Bool) -> santanderloadedfile {
+    static func loadfile(item: santanderitem, readsbx: Bool, browser: FileBrowserModel) -> santanderloadedfile {
         if isimage(item) {
-            if let data = readdata(path: item.path, readsbx: readsbx, max: 8 * 1024 * 1024),
+            if let data = readdata(path: item.path, readsbx: readsbx, max: 8 * 1024 * 1024, browser: browser),
                let img = UIImage(data: data) {
                 return santanderloadedfile(preview: .image(img), text: "", editable: false)
             }
         }
 
-        if ismedia(item), let url = preparetemp(item: item, readsbx: readsbx, maxbytes: 128 * 1024 * 1024) {
+        if ismedia(item), let url = preparetemp(item: item, readsbx: readsbx, maxbytes: 64 * 1024 * 1024, browser: browser) {
             return santanderloadedfile(preview: .media(url), text: "", editable: false)
         }
 
-        guard let data = readdata(path: item.path, readsbx: readsbx, max: 2 * 1024 * 1024) else {
+        guard let data = readdata(path: item.path, readsbx: readsbx, max: 2 * 1024 * 1024, browser: browser) else {
             let err = readsbx ? "Failed to read file.\n\n" + unreadabledetails(path: item.path) : "Failed to read file."
             return santanderloadedfile(preview: .error(err), text: err, editable: false)
         }
@@ -298,9 +287,9 @@ enum santanderfs {
         return santanderloadedfile(preview: .text(rendered.text, rendered.editable), text: rendered.text, editable: rendered.editable)
     }
 
-    static func writefile(path: String, data: Data, readsbx: Bool, writevfs: Bool) -> Bool {
+    static func writefile(path: String, data: Data, readsbx: Bool, writevfs: Bool, browser: FileBrowserModel) -> Bool {
         if writevfs {
-            return laramgr.shared.vfsoverwritewithdata(target: path, data: data)
+            return browser.overwriteFile(target: path, data: data).ok
         }
         guard readsbx else { return false }
         do {
@@ -312,7 +301,7 @@ enum santanderfs {
         }
     }
 
-    static func readdata(path: String, readsbx: Bool, max: Int) -> Data? {
+    static func readdata(path: String, readsbx: Bool, max: Int, browser: FileBrowserModel) -> Data? {
         if readsbx {
             let url = URL(fileURLWithPath: path)
             guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
@@ -322,37 +311,22 @@ enum santanderfs {
             }
             return handle.readData(ofLength: max)
         }
-        return laramgr.shared.vfsread(path: path, maxSize: max)
+        return browser.readFile(path: path, maxSize: max)
     }
 
-    static func preparetemp(item: santanderitem, readsbx: Bool, maxbytes: Int64) -> URL? {
+    static func preparetemp(item: santanderitem, readsbx: Bool, maxbytes: Int64, browser: FileBrowserModel) -> URL? {
         if readsbx {
             guard let size = sbxfilesize(path: item.path), size > 0, size <= maxbytes else { return nil }
             return URL(fileURLWithPath: item.path)
         }
 
-        let size = vfs_filesize(item.path)
-        guard size > 0, size <= maxbytes else { return nil }
+        guard let data = browser.readFile(path: item.path, maxSize: Int(maxbytes)),
+              !data.isEmpty, data.count < Int(maxbytes) else { return nil }
 
         let ext = (item.path as NSString).pathExtension
         let name = "santander_" + UUID().uuidString + (ext.isEmpty ? "" : ".\(ext)")
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
-        FileManager.default.createFile(atPath: url.path, contents: nil)
-
-        guard let handle = try? FileHandle(forWritingTo: url) else { return nil }
-        defer { try? handle.close() }
-
-        let chunk = 1024 * 1024
-        var off: Int64 = 0
-        while off < size {
-            let want = Int(min(Int64(chunk), size - off))
-            var buf = [UInt8](repeating: 0, count: want)
-            let got = vfs_read(item.path, &buf, want, off_t(off))
-            if got <= 0 { return nil }
-            handle.write(Data(buf.prefix(Int(got))))
-            off += Int64(got)
-        }
-
+        do { try data.write(to: url, options: .atomic) } catch { return nil }
         return url
     }
 

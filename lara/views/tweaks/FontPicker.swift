@@ -25,15 +25,16 @@ enum styletarget: String, CaseIterable {
 
     var path: String {
         switch self {
-            case .standard: return laramgr.fontpath
-            case .mono: return laramgr.monofontpath
-            case .italic: return laramgr.italicfontpath
+            case .standard: return "/System/Library/Fonts/Core/SFUI.ttf"
+            case .mono: return "/System/Library/Fonts/Core/SFUIMono.ttf"
+            case .italic: return "/System/Library/Fonts/Core/SFUIItalic.ttf"
         }
     }
 }
 
 struct FontPicker: View {
-    @ObservedObject var mgr: laramgr
+    @EnvironmentObject private var app: AppEnvironment
+    init(mgr: AnyObject? = nil) {}
     @State private var showimporter = false
     @State private var customfonts: [importedfont] = load()
     @StateObject private var repostore = fontrepostore()
@@ -42,6 +43,7 @@ struct FontPicker: View {
     private let emojipath = "/System/Library/Fonts/CoreAddition/AppleColorEmoji-160px.ttc"
 
     var body: some View {
+        FeatureScaffold(feature: .init(id: "tweak.font_overwrite", title: "Font Overwrite", category: "tweaks", requirements: [.vfs], screen: .fontOverwrite)) {
         NavigationStack {
             List {
                 Section {
@@ -55,7 +57,7 @@ struct FontPicker: View {
                     Section {
                         if let repodata = repo.data {
                             ForEach(repodata.fonts) { font in
-                                repofontrow(mgr: mgr, repo: repodata, font: font, repostore: repostore)
+                                repofontrow(post: app.post, logs: app.logs, repo: repodata, font: font, repostore: repostore)
                             }
                         } else {
                             HStack {
@@ -80,7 +82,7 @@ struct FontPicker: View {
                     if let repodata = repo.data, !repodata.emojis.isEmpty {
                         Section {
                             ForEach(repodata.emojis) { emoji in
-                                repoemojirow(mgr: mgr, repo: repodata, emoji: emoji, repostore: repostore, emojipath: emojipath)
+                                repoemojirow(post: app.post, logs: app.logs, repo: repodata, emoji: emoji, repostore: repostore, emojipath: emojipath)
                             }
                         } header: {
                             Text("Emojis — \(repodata.name)")
@@ -101,13 +103,13 @@ struct FontPicker: View {
                         ForEach(customfonts) { font in
                             Button {
                                 if !FileManager.default.fileExists(atPath: font.path) {
-                                    mgr.logmsg("custom font missing: \(font.name)")
+                                    app.logs.log("custom font missing: \(font.name)")
                                     customfonts.removeAll { $0.name == font.name }
                                     save(customfonts)
                                     return
                                 }
-                                let success = mgr.vfsoverwritefromlocalpath(target: selectedTarget.path, source: font.path)
-                                success ? mgr.logmsg("font changed to \(font.name)") : mgr.logmsg("failed to change font")
+                                let success = app.post.overwriteFile(target: selectedTarget.path, source: font.path).ok
+                                app.logs.log(success ? "font changed to \(font.name)" : "failed to change font")
                             } label: {
                                 Text(font.name)
                                     .font(viewfontfile(path: font.path, size: 17))
@@ -129,7 +131,7 @@ struct FontPicker: View {
                         .font(.system(size: 13, design: .monospaced))
                     
                     Button("Respring") {
-                        mgr.respring()
+                        app.respring()
                     }
                 }
             }
@@ -158,6 +160,7 @@ struct FontPicker: View {
             .sheet(isPresented: $showrepomgr) {
                 FontRepoView(repostore: repostore)
             }
+        }
         }
     }
     
@@ -298,7 +301,8 @@ struct fontrepofont: Decodable, Identifiable {
 }
 
 struct repofontrow: View {
-    @ObservedObject var mgr: laramgr
+    let post: PostExploitModel
+    let logs: LogStore
     let repo: fontrepodata
     let font: fontrepofont
     @ObservedObject var repostore: fontrepostore
@@ -309,11 +313,11 @@ struct repofontrow: View {
 
         Button {
             if iddownloaded, let localurl {
-                let success = mgr.vfsoverwritefromlocalpath(
-                    target: laramgr.fontpath,
+                let success = post.overwriteFile(
+                    target: styletarget.standard.path,
                     source: localurl.path
-                )
-                success ? mgr.logmsg("font changed to \(font.name)") : mgr.logmsg("failed to change font")
+                ).ok
+                logs.log(success ? "font changed to \(font.name)" : "failed to change font")
             } else {
                 Task {
                     await repostore.dlfont(font, repo: repo)
@@ -335,7 +339,8 @@ struct repofontrow: View {
 }
 
 private struct repoemojirow: View {
-    @ObservedObject var mgr: laramgr
+    let post: PostExploitModel
+    let logs: LogStore
     let repo: fontrepodata
     let emoji: fontrepofont
     @ObservedObject var repostore: fontrepostore
@@ -348,11 +353,11 @@ private struct repoemojirow: View {
         Button {
             if isdownloaded, let localurl {
 				guard localurl.pathExtension.lowercased() == "ttc" else {
-            		mgr.logmsg("emoji font must be .ttc, got .\(localurl.pathExtension)")
+                logs.log("emoji font must be .ttc, got .\(localurl.pathExtension)")
             		return
         		}
-                let success = mgr.vfsoverwritefromlocalpath(target: emojipath, source: localurl.path)
-                success ? mgr.logmsg("emoji changed to \(emoji.name)") : mgr.logmsg("failed to change emojis")
+                let success = post.overwriteFile(target: emojipath, source: localurl.path).ok
+                logs.log(success ? "emoji changed to \(emoji.name)" : "failed to change emojis")
             } else {
                 Task { await repostore.dlemoji(emoji, repo: repo) }
             }

@@ -1,0 +1,194 @@
+{
+  "schema": 1,
+  "features": [
+    {
+      "id": "core.kernel",
+      "title": "Terminus Kernel R/W",
+      "category": "core",
+      "requirements": [],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "core.vfs",
+      "title": "VFS Service",
+      "category": "core",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "core.sbx",
+      "title": "Sandbox Escape",
+      "category": "core",
+      "requirements": ["sbx"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "core.system_init",
+      "title": "System Initialization",
+      "category": "core",
+      "requirements": [],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "core.respring",
+      "title": "Respring",
+      "category": "core",
+      "requirements": [],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tool.process_info",
+      "title": "Process Info",
+      "category": "tools",
+      "requirements": [],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tool.sandbox_tokens",
+      "title": "Sandbox Token Tools",
+      "category": "tools",
+      "requirements": ["sbx", "sandboxTokens"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tool.pocket_poster",
+      "title": "Pocket Poster Helper",
+      "category": "tools",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tool.kernelcache",
+      "title": "Kernelcache Management",
+      "category": "tools",
+      "requirements": [],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "files.namecache_manager",
+      "title": "Namecache File Manager",
+      "category": "files",
+      "requirements": ["vfs", "namecache"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "files.apfs",
+      "title": "APFS Ownership and Mode",
+      "category": "files",
+      "requirements": ["vfs", "apfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "files.decrypt",
+      "title": "App Decrypt",
+      "category": "files",
+      "requirements": ["vfs", "decrypt"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.springboard_customizer",
+      "title": "SpringBoard Customizer",
+      "category": "tweaks",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.liquid_glass",
+      "title": "Liquid Glass",
+      "category": "tweaks",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.passcode_theme",
+      "title": "Passcode Theme",
+      "category": "tweaks",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.card_overwrite",
+      "title": "Card Overwrite",
+      "category": "tweaks",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.app_bypass",
+      "title": "App Bypass",
+      "category": "tweaks",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.unblacklist",
+      "title": "Unblacklist",
+      "category": "tweaks",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.show_hidden_icons",
+      "title": "Show Hidden Icons",
+      "category": "tweaks",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.mobilegestalt",
+      "title": "MobileGestalt",
+      "category": "tweaks",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.font_overwrite",
+      "title": "Font Overwrite",
+      "category": "tweaks",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.systemcolor",
+      "title": "SystemColor Patcher",
+      "category": "tweaks",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.dirtyzero",
+      "title": "dirtyZero",
+      "category": "tweaks",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.varclean",
+      "title": "VarClean",
+      "category": "tweaks",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.custom_overwrite",
+      "title": "Custom Overwrite",
+      "category": "tweaks",
+      "requirements": ["vfs"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.ota_updates",
+      "title": "OTA Updates",
+      "category": "tweaks",
+      "requirements": ["vfs", "launchdPlist"],
+      "verifiedProfiles": []
+    },
+    {
+      "id": "tweak.screen_time",
+      "title": "Screen Time",
+      "category": "tweaks",
+      "requirements": ["vfs", "launchdPlist"],
+      "verifiedProfiles": []
+    }
+  ]
+}

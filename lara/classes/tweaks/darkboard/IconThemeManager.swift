@@ -113,67 +113,11 @@ struct LaraThemedApp: Identifiable, Hashable {
     }
 
     func setPNGIcons(icon: LaraThemedIcon) throws {
-        let fm = FileManager.default
-        for iconName in pngIconPaths {
-            let iconURL = bundleURL.appendingPathComponent(iconName)
-            guard fm.fileExists(atPath: iconURL.path) else { continue }
-
-            let cachedIconURL = icon.cachedThemeIconURL(fileName: iconName)
-            var cachedIcon = try? Data(contentsOf: cachedIconURL)
-
-            if cachedIcon == nil {
-                let imgData = try Data(contentsOf: icon.rawThemeIconURL)
-                guard let themeIcon = UIImage(data: imgData) else {
-                    throw NSError(domain: "IconThemer", code: 3, userInfo: [NSLocalizedDescriptionKey: "Could not read themed icon image at \(icon.rawThemeIconURL.path)"])
-                }
-
-                let origImageData = try Data(contentsOf: iconURL)
-                guard let origImage = UIImage(data: origImageData) else {
-                    throw NSError(domain: "IconThemer", code: 4, userInfo: [NSLocalizedDescriptionKey: "Could not read original icon image at \(iconURL.path)"])
-                }
-
-                var processedImage: Data?
-                var resScale: CGFloat = 1.0
-                let width = max(origImage.size.width / 2.0, 8.0)
-
-                while resScale > 0.01 {
-                    let size = CGSize(width: width * resScale, height: width * resScale)
-                    let rendered = UIGraphicsImageRenderer(size: size).image { _ in
-                        themeIcon.draw(in: CGRect(origin: .zero, size: size))
-                    }
-                    processedImage = try? rendered.resizeToApprox(allowedSizeInBytes: origImageData.count)
-                    if processedImage != nil {
-                        break
-                    }
-                    resScale *= 0.75
-                }
-
-                guard let processedImage else {
-                    throw NSError(domain: "IconThemer", code: 5, userInfo: [NSLocalizedDescriptionKey: "\(bundleIdentifier): Could not fit icon \(iconName) inside original size budget"])
-                }
-
-                try? FileManager.default.createDirectory(at: cachedIconURL.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: nil)
-                try processedImage.write(to: cachedIconURL)
-                cachedIcon = processedImage
-            }
-
-            guard let cachedIcon else { continue }
-            
-            let chown1 = SantanderChown.chown( path: iconURL.path, uid: 501, gid: 501)
-            if(!chown1) {
-                throw NSError(domain: "IconThemer", code: 6, userInfo: [NSLocalizedDescriptionKey: "\(bundleIdentifier): 1st chown failed"])
-            }
-            
-            let overwrite = laramgr.shared.lara_overwritefile(target: iconURL.path, data: cachedIcon)
-            if !overwrite.ok {
-                throw NSError(domain: "IconThemer", code: 6, userInfo: [NSLocalizedDescriptionKey: "\(bundleIdentifier): \(overwrite.message)"])
-            }
-            
-            let chown2 = SantanderChown.chown( path: iconURL.path, uid: 33, gid: 33)
-            if(!chown2) {
-                throw NSError(domain: "IconThemer", code: 6, userInfo: [NSLocalizedDescriptionKey: "\(bundleIdentifier): 2nd chown failed"])
-            }
-        }
+        throw NSError(
+            domain: "IconThemer",
+            code: 6,
+            userInfo: [NSLocalizedDescriptionKey: "Icon theme writes are unavailable in the data-only backend."]
+        )
     }
 }
 

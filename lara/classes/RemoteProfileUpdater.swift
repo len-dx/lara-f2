@@ -397,24 +397,50 @@ final class RemoteProfileUpdater {
         let supFake = "iPhone17,5".withCString { m in "FAKE999".withCString { b in lara_profile_supported(m, b) } }
         report("unknown_build_fail_closed", !supFake)
 
-        // Remote validation of iPhone18,2 / 24A446 (wide-VA profile) without applying it locally.
-        let url446 = "\(Self.primaryBase)/profile/iPhone18,2/24A446.json"
-        let r446 = fetchOnce(urlString: url446, etag: nil, timeout: 8)
-        if r446.status == 200, let d446 = r446.data {
-            let (ok446, err446) = verifySigned(d446, machine: "iPhone18,2", build: "24A446")
-            var wide = false
-            if let obj = (try? JSONSerialization.jsonObject(with: d446)) as? [String: Any],
-               let prof = obj["profile"] as? [String: Any],
-               let ex = prof["extra_db_offsets"] as? [String: Any],
-               let sb = ex["static_kernel_base"] as? NSNumber,
-               let te = ex["text_exec_base"] as? NSNumber {
-                let sbv = sb.uint64Value, tev = te.uint64Value
-                wide = sbv >= 0xfffffe0000000000 && sbv < 0xfffffe8000000000 &&
-                       tev > sbv && tev < sbv + 0x10000000
+        // Remote validation of the iPhone18,2 and iPhone18,4 (iPhone Air)
+        // / 24A446 wide-VA H18 profiles without applying them locally.
+        let remoteTargets: [(machine: String, build: String, name: String)] = [
+            ("iPhone18,2", "24A446", "iphone18_2_24A446_remote"),
+            ("iPhone18,4", "24A446", "iphone18_4_24A446_remote"),
+        ]
+        for target in remoteTargets {
+            let url = "\(Self.primaryBase)/profile/\(encodedPathSegment(target.machine))/\(encodedPathSegment(target.build)).json"
+            let r = fetchOnce(urlString: url, etag: nil, timeout: 8)
+            if r.status == 200, let data = r.data {
+                let (ok, err) = verifySigned(data, machine: target.machine, build: target.build)
+                var wide = false
+                var hwx = 0
+                var aneTemplate = false
+                if let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                   let prof = obj["profile"] as? [String: Any] {
+                    if let ex = prof["extra_db_offsets"] as? [String: Any],
+                       let sb = ex["static_kernel_base"] as? NSNumber,
+                       let te = ex["text_exec_base"] as? NSNumber,
+                       let im = ex["image_size"] as? NSNumber {
+                        let sbv = sb.uint64Value, tev = te.uint64Value, imv = im.uint64Value
+                        wide = sbv >= 0xfffffe0000000000 && sbv < 0xfffffe8000000000 &&
+                               tev > sbv && tev < sbv + imv
+                    }
+                    if let st = prof["ane_hwx_cpu_subtype"] as? NSNumber {
+                        hwx = st.intValue
+                    } else if let ex = prof["extra_db_offsets"] as? [String: Any],
+                              let st = ex["hwx_cpusubtype"] as? NSNumber {
+                        hwx = st.intValue
+                    }
+                    if let at = prof["ane_template"] as? [String: Any],
+                       let schema = at["schema"] as? NSNumber, schema.intValue == 1,
+                       let kind = at["kind"] as? String, kind == "ane_f2_slot_map",
+                       let slots = at["slots"] as? [String: Any], slots.count >= 8,
+                       let store = at["store"] as? [String: Any],
+                       let off = store["offset"] as? NSNumber, off.uint64Value > 0 {
+                        aneTemplate = true
+                    }
+                }
+                report(target.name, ok && wide && hwx == 10 && aneTemplate,
+                       "err=\(err) wide_va=\(wide ? 1 : 0) hwx=\(hwx) ane_template=\(aneTemplate ? 1 : 0)")
+            } else {
+                report(target.name, false, "http=\(r.status) err=\(r.error)")
             }
-            report("iphone18_2_24A446_remote", ok446 && wide, "err=\(err446) wide_va=\(wide ? 1 : 0)")
-        } else {
-            report("iphone18_2_24A446_remote", false, "http=\(r446.status) err=\(r446.error)")
         }
 
         let (cok, cerr) = verifyCached(machine: machine, build: build)

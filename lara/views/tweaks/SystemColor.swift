@@ -152,7 +152,8 @@ struct entry: Identifiable {
 }
 
 struct SystemColor: View {
-    @ObservedObject var mgr: laramgr
+    @EnvironmentObject private var app: AppEnvironment
+    init(mgr: AnyObject? = nil) {}
     @State private var entries: [entry] = []
     @State private var status = "Not loaded"
     @State private var ogdata: Data?
@@ -161,6 +162,7 @@ struct SystemColor: View {
     let syspath = "/System/Library/PrivateFrameworks/CoreUI.framework/DesignLibrary-iOS.bundle/iOSRepositories/DarkStandard.car"
 
     var body: some View {
+        return FeatureScaffold(feature: .init(id: "tweak.systemcolor", title: "SystemColor Patcher", category: "tweaks", requirements: [.vfs], screen: .systemColor)) {
         NavigationStack {
             List {
                 Section {
@@ -252,7 +254,7 @@ struct SystemColor: View {
         let url = URL(fileURLWithPath: path)
 
         do {
-            let data = try Data(contentsOf: url)
+            guard let data = app.post.readFile(path: path, maxSize: 64 * 1024 * 1024) else { throw "Unable to read SystemColors file." }
             ogdata = data
 
             let parsed = try carparser.parse(data)
@@ -308,10 +310,11 @@ struct SystemColor: View {
             return
         }
 
-        let res = mgr.lara_overwritefile(target: syspath, source: tmp)
+        let res = app.post.overwriteFile(target: syspath, source: tmp)
         status = res.ok ? L("Patched!") : LF("Failed: %@", res.message)
 
         try? FileManager.default.removeItem(atPath: tmp)
+    }
     }
     
     func clamptouint8(_ value: CGFloat) -> UInt8 {

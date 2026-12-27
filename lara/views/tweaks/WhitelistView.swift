@@ -9,7 +9,7 @@ import SwiftUI
 import Darwin
 
 struct WhitelistView: View {
-    @ObservedObject private var mgr = laramgr.shared
+    @EnvironmentObject private var app: AppEnvironment
 
     private struct wlfile: Identifiable {
         let id = UUID()
@@ -28,6 +28,7 @@ struct WhitelistView: View {
     @State private var patching = false
 
     var body: some View {
+        FeatureScaffold(feature: .init(id: "tweak.unblacklist", title: "Unblacklist", category: "tweaks", requirements: [.sbx], screen: .unblacklist)) {
         NavigationStack {
             List {
                 Section {
@@ -43,12 +44,12 @@ struct WhitelistView: View {
                             Text("Refresh")
                         }
                     }
-                    .disabled(!mgr.sbxready || patching)
+                    .disabled(!app.post.isSBXReady || patching)
 
                     Button("Patch (Empty Plist)") {
                         patchall()
                     }
-                    .disabled(!mgr.sbxready || patching)
+                    .disabled(!app.post.isSBXReady || patching)
                 } header: {
                     Text("Actions")
                 } footer: {
@@ -77,15 +78,16 @@ struct WhitelistView: View {
                 Text(L(status ?? ""))
             }
             .onAppear {
-                if mgr.sbxready {
+                if app.post.isSBXReady {
                     loadall()
                 }
             }
         }
+        }
     }
 
     private func loadall() {
-        guard mgr.sbxready else {
+        guard app.post.isSBXReady else {
             status = "sandbox escape not ready"
             return
         }
@@ -93,7 +95,7 @@ struct WhitelistView: View {
         defer { patching = false }
         var next: [String: String] = [:]
         for f in files {
-            guard let data = sbxread(path: f.path, maxSize: 2 * 1024 * 1024) else {
+            guard let data = app.post.sbxRead(path: f.path, maxSize: 2 * 1024 * 1024) else {
                 next[f.path] = "(failed to read)"
                 continue
             }
@@ -103,7 +105,7 @@ struct WhitelistView: View {
     }
 
     private func patchall() {
-        guard mgr.sbxready else {
+        guard app.post.isSBXReady else {
             status = "sandbox escape not ready"
             return
         }
@@ -122,9 +124,9 @@ struct WhitelistView: View {
         var failures: [String] = []
 
         for f in files {
-            let result = sbxwrite(path: f.path, data: data)
-            if !result.hasPrefix("ok") {
-                failures.append("\(f.name): \(result)")
+            let result = app.post.sbxWrite(path: f.path, data: data)
+            if !result.ok {
+                failures.append("\(f.name): \(result.message)")
             }
         }
 
@@ -135,45 +137,6 @@ struct WhitelistView: View {
         }
 
         loadall()
-    }
-
-    private func sbxread(path: String, maxSize: Int) -> Data? {
-        do {
-            let url = URL(fileURLWithPath: path)
-            let data = try Data(contentsOf: url, options: .mappedIfSafe)
-            if data.count > maxSize {
-                return data.prefix(maxSize)
-            }
-            return data
-        } catch {
-            return nil
-        }
-    }
-
-    private func sbxwrite(path: String, data: Data) -> String {
-        let fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
-        if fd == -1 {
-            return vfsfallback(path: path, data: data, reason: "open failed: errno=\(errno) \(String(cString: strerror(errno)))")
-        }
-        defer { close(fd) }
-
-        let result = data.withUnsafeBytes { ptr in
-            write(fd, ptr.baseAddress, ptr.count)
-        }
-
-        if result == -1 {
-            return vfsfallback(path: path, data: data, reason: "write failed: errno=\(errno) \(String(cString: strerror(errno)))")
-        }
-
-        return "ok (\(result) bytes)"
-    }
-
-    private func vfsfallback(path: String, data: Data, reason: String) -> String {
-        guard mgr.vfsready else {
-            return reason + " | vfs not ready"
-        }
-        let ok = mgr.vfsoverwritewithdata(target: path, data: data)
-        return ok ? "ok (vfs overwrite)" : reason + " | vfs overwrite failed"
     }
 
     private func render(data: Data) -> String {

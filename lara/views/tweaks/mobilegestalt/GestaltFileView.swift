@@ -8,11 +8,13 @@
 import SwiftUI
 
 struct GestaltFileView: View {
+    @EnvironmentObject private var app: AppEnvironment
     @State private var mgCurrentDict: NSMutableDictionary = NSMutableDictionary()
     @State private var mgCacheExtra: [String : Any] = [:]
     @Environment(\.dismiss) var dismiss
     
     var body: some View {
+        FeatureScaffold(feature: .init(id: "tweak.mobilegestalt", title: "MobileGestalt", category: "tweaks", requirements: [.vfs], screen: .mobileGestalt)) {
         NavigationStack {
             List {
                 Section(header: HeaderLabel(text: "Files", icon: "loupe"), footer: Text("Modifying MobileGestalt is INCREDIBLY DANGEROUS and may lead to your device getting bricked. Do NOT touch anything in here unless you are absoluetely sure you know what you are doing!")) {
@@ -38,7 +40,11 @@ struct GestaltFileView: View {
             .navigationTitle("Gestalt File")
             .onAppear {
                 do {
-                    mgCurrentDict = try NSMutableDictionary(contentsOf: URL(fileURLWithPath: mgCurrentPath), error: ())
+                    guard let data = app.post.readFile(path: mgCurrentPath, maxSize: 16 * 1024 * 1024),
+                          let plist = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? NSMutableDictionary else {
+                        throw L("Failed to read MobileGestalt.")
+                    }
+                    mgCurrentDict = plist
                     mgCacheExtra = mgCurrentDict["CacheExtra"] as? [String : Any] ?? [:]
                 } catch {
                     Alertinator.shared.alert(title: "Failed to load MobileGestalt!", body: "\(error)")
@@ -53,6 +59,7 @@ struct GestaltFileView: View {
                     }
                 }
             }
+        }
         }
     }
     
@@ -70,7 +77,8 @@ struct GestaltFileView: View {
                 try FileManager.default.removeItem(at: tempURL)
             }
             
-            try FileManager.default.copyItem(at: URL(fileURLWithPath: mgCurrentPath), to: tempURL)
+            guard let data = app.post.readFile(path: mgCurrentPath, maxSize: 16 * 1024 * 1024) else { throw L("Failed to read MobileGestalt.") }
+            try data.write(to: tempURL, options: .atomic)
             presentShareSheet(with: tempURL)
         } catch {
             Alertinator.shared.alert(title: "Failed to export MobileGestalt!", body: "\(error)")

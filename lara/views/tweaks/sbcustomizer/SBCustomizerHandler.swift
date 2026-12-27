@@ -109,19 +109,14 @@ class SpringboardColorManager {
         return 30
     }
     
-    static func revertFiles(forType: SpringboardType) throws {
+    static func revertFiles(forType: SpringboardType, post: PostExploitModel) throws {
         if finalFiles[forType] != nil && fileFolders[forType] != nil && fileExt[forType] != nil {
             for file in finalFiles[forType]! {
                 if let url: URL = Bundle.main.url(forResource: file, withExtension: fileExt[forType]!) {
                     let replacementFile = try Data(contentsOf: url)
                     
-                    let result = laramgr.shared.lara_overwritefile(target: "\(fileFolders[forType]!)\(file)\(fileExt[forType]!)", data: replacementFile)
-                    
-                    if result.ok {
-                        throw "successfully reverted files"
-                    } else {
-                        throw "failed to overwrite with replacement file!"
-                    }
+                    let result = post.overwriteFile(target: "\(fileFolders[forType]!)\(file)\(fileExt[forType]!)", data: replacementFile)
+                    guard result.ok else { throw result.message }
                 } else {
                     throw "No file resource was found!"
                 }
@@ -147,7 +142,7 @@ class SpringboardColorManager {
         }
     }
     
-    static func createColorOLD(forType: SpringboardType, color: CIColor, blur: Int, asTemp: Bool = false) throws {
+    static func createColorOLD(forType: SpringboardType, color: CIColor, blur: Int, post: PostExploitModel, asTemp: Bool = false) throws {
         let bgDir = getBackgroundDirectory()
         
         if bgDir != nil && finalFiles[forType] != nil && fileFolders[forType] != nil && fileExt[forType] != nil {
@@ -192,7 +187,8 @@ class SpringboardColorManager {
                         let path: String = "\(fileFolders[forType]!)\(file)\(fileExt[forType]!)"
                         let newUrl = URL(fileURLWithPath: path)
                         do {
-                            let originalFileSize = try Data(contentsOf: newUrl).count
+                            guard let originalData = post.readFile(path: path, maxSize: 16 * 1024 * 1024) else { throw L("Unable to read material file.") }
+                            let originalFileSize = originalData.count
                             let newData = try addEmptyData(matchingSize: originalFileSize, to: plist)
                             // save file to background directory
                             if newData.count == originalFileSize {
@@ -218,18 +214,18 @@ class SpringboardColorManager {
         }
     }
     
-    static func createColor(forType: SpringboardType, color: CIColor, blur: Int, asTemp: Bool = false) throws {
+    static func createColor(forType: SpringboardType, color: CIColor, blur: Int, post: PostExploitModel, asTemp: Bool = false) throws {
         let bgDir = getBackgroundDirectory()
         
         if bgDir != nil && finalFiles[forType] != nil && fileFolders[forType] != nil && fileExt[forType] != nil {
             if fileExt[forType] == ".materialrecipe" && forType != .switcher {
-                try createColorOLD(forType: forType, color: color, blur: blur, asTemp: asTemp)
+                try createColorOLD(forType: forType, color: color, blur: blur, post: post, asTemp: asTemp)
                 return
             }
             if forType == .switcher {
                 for file in finalFiles[forType]! {
                     let path: String = "\(fileFolders[forType]!)\(file)\(fileExt[forType]!)"
-                    let plistData = try Data(contentsOf: URL(fileURLWithPath: path))
+                    guard let plistData = post.readFile(path: path, maxSize: 16 * 1024 * 1024) else { throw L("Unable to read material file.") }
                     var plist = try PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as! [String: Any]
                     
                     if var firstLevel = plist["baseMaterial"] as? [String : Any], var secondLevel = firstLevel["materialFiltering"] as? [String: Any] {
@@ -307,7 +303,7 @@ class SpringboardColorManager {
         }
     }
     
-    static func applyColor(forType: SpringboardType, asTemp: Bool = false) {
+    static func applyColor(forType: SpringboardType, post: PostExploitModel, asTemp: Bool = false) {
         let bgDir = getBackgroundDirectory()
         
         if bgDir != nil && finalFiles[forType] != nil && fileFolders[forType] != nil && fileExt[forType] != nil {
@@ -323,13 +319,8 @@ class SpringboardColorManager {
                         throw "No color files found!"
                     }
                     // overwrite file
-                    let result = laramgr.shared.lara_overwritefile(target: "\(fileFolders[forType]!)\(file)\(fileExt[forType]!)", data: newData!)
-                    
-                    if result.ok {
-                        throw "successfully reverted files"
-                    } else {
-                        throw "failed to overwrite with replacement file!"
-                    }
+                    let result = post.overwriteFile(target: "\(fileFolders[forType]!)\(file)\(fileExt[forType]!)", data: newData!)
+                    guard result.ok else { throw result.message }
                 } catch {
                     print(error.localizedDescription)
                 }

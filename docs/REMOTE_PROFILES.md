@@ -81,9 +81,9 @@ when readable.
 
 ## CLI test flags
 
-- `-profiletest` — cached envelope accept; tampered signature/machine/build/payload/
+- `-profiletest` - cached envelope accept; tampered signature/machine/build/payload/
   kernel_uuid reject; unknown build fail-closed; remote wide-VA profile validation
-  (`iPhone18,2/24A446` wide VA check).
+  (`iPhone18,2/24A446` and iPhone Air `iPhone18,4/24A446` wide VA/H18/subtype-10 checks).
 - `-profilenet [-profilenetonly]` — remote fetch/verify/cache (Worker).
 - `-profilenetbad` — fetch an unsigned raw profile; must reject.
 - `-profilenetoffline` — unreachable endpoint; must not overwrite a valid cache.

@@ -28,6 +28,7 @@ struct PasscodeKey: Identifiable {
     var sourceFilename: String { "\(id).png" }
 }
 
+@MainActor
 final class PasscodeThemeManager: ObservableObject {
     static let shared = PasscodeThemeManager()
 
@@ -37,35 +38,31 @@ final class PasscodeThemeManager: ObservableObject {
 
     private let fm = FileManager.default
 
-    func createDirectoriesIfNeeded() {
-        try? fm.createDirectory(
+    func createDirectoriesIfNeeded() throws {
+        try fm.createDirectory(
             at: passcodeBackupDir,
             withIntermediateDirectories: true,
             attributes: nil
         )
     }
 
-    func backupIfNeeded(targetPath: String) {
-        createDirectoriesIfNeeded()
-        let targetURL = URL(fileURLWithPath: targetPath)
+    func backupIfNeeded(targetPath: String, post: PostExploitModel) async throws {
+        try createDirectoriesIfNeeded()
         let backupURL = backupURLFor(targetPath: targetPath)
-
-        guard fm.fileExists(atPath: targetPath) else { return }
-        
         if !fm.fileExists(atPath: backupURL.path) {
-            try? fm.copyItem(at: targetURL, to: backupURL)
+            guard let data = await post.readFileAsync(path: targetPath, maxSize: 16 * 1024 * 1024) else {
+                throw NSError(domain: "PasscodeTheme", code: 4, userInfo: [NSLocalizedDescriptionKey: L("Failed to read original passcode image")])
+            }
+            try data.write(to: backupURL, options: .atomic)
         }
     }
 
-    func restoreBackup(targetPath: String) throws {
+    func restoreBackup(targetPath: String, post: PostExploitModel) async throws {
         let backupURL = backupURLFor(targetPath: targetPath)
         guard fm.fileExists(atPath: backupURL.path) else { return }
         let data = try Data(contentsOf: backupURL)
         
-        let overwrite = laramgr.shared.lara_overwritefile(
-            target: targetPath,
-            data: data
-        )
+        let overwrite = await post.overwriteFileAsync(target: targetPath, data: data)
         
         if !overwrite.ok {
             throw NSError(domain: "PasscodeTheme", code: 1, userInfo: [ NSLocalizedDescriptionKey: overwrite.message ]
@@ -73,32 +70,16 @@ final class PasscodeThemeManager: ObservableObject {
         }
     }
     
-    func restoreAll(basePath: String, logmsg: ((String) -> Void)? = nil) throws {
-        let fm = FileManager.default
-        guard let enumerator = fm.enumerator(atPath: basePath) else {
-            throw NSError(domain: "PasscodeTheme", code: 3,
-                          userInfo: [NSLocalizedDescriptionKey: "Failed to enumerate cache"])
+    func restoreAll(basePath: String, post: PostExploitModel, logmsg: ((String) -> Void)? = nil) async throws {
+        guard await post.listDirectoryAsync(path: basePath) != nil else {
+            throw NSError(domain: "PasscodeTheme", code: 3, userInfo: [NSLocalizedDescriptionKey: "Failed to enumerate cache"])
         }
-
         var allTargets: [String] = []
-        for case let file as String in enumerator {
-            guard file.lowercased().hasSuffix(".png") else { continue }
-            let fullPath = "\(basePath)/\(file)"
-            let lower = file.lowercased()
-            for i in 0...9 {
-                if lower.contains("other-2-\(i)--dark") ||
-                   lower.contains("-\(i)-") ||
-                   lower.contains("_\(i)_") ||
-                   lower.contains("_\(i)@") {
-                    allTargets.append(fullPath)
-                    break
-                }
-            }
-        }
+        await collectTargets(path: basePath, post: post, depth: 0, into: &allTargets)
 
         for path in allTargets {
             do {
-                try restoreBackup(targetPath: path)
+                try await restoreBackup(targetPath: path, post: post)
                 logmsg?("restored \(path)")
             } catch {
                 logmsg?("failed to restore \(path): \(error.localizedDescription)")
@@ -106,9 +87,26 @@ final class PasscodeThemeManager: ObservableObject {
         }
     }
 
-    func applyImage(data: Data, to targetPath: String) throws {
-        backupIfNeeded(targetPath: targetPath)
-        let overwrite = laramgr.shared.lara_overwritefile(target: targetPath, data: data)
+    private func collectTargets(path: String, post: PostExploitModel, depth: Int, into targets: inout [String]) async {
+        guard depth < 8, targets.count < 4096,
+              let entries = await post.listDirectoryAsync(path: path) else { return }
+        for entry in entries.prefix(1024) {
+            let target = path == "/" ? "/\(entry.name)" : "\(path)/\(entry.name)"
+            if entry.isDirectory {
+                await collectTargets(path: target, post: post, depth: depth + 1, into: &targets)
+            } else {
+                let lower = entry.name.lowercased()
+                guard lower.hasSuffix(".png") else { continue }
+                if (0...9).contains(where: { lower.contains("other-2-\($0)--dark") || lower.contains("-\($0)-") || lower.contains("_\($0)_") || lower.contains("_\($0)@") }) {
+                    targets.append(target)
+                }
+            }
+        }
+    }
+
+    func applyImage(data: Data, to targetPath: String, post: PostExploitModel) async throws {
+        try await backupIfNeeded(targetPath: targetPath, post: post)
+        let overwrite = await post.overwriteFileAsync(target: targetPath, data: data)
 
         if !overwrite.ok { throw NSError(domain: "PasscodeTheme", code: 2, userInfo: [NSLocalizedDescriptionKey: overwrite.message]) }
     }
@@ -121,8 +119,9 @@ final class PasscodeThemeManager: ObservableObject {
     }
 }
 
+@MainActor
 struct PasscodeView: View {
-    @ObservedObject var mgr: laramgr
+    @EnvironmentObject private var app: AppEnvironment
     
     @State private var selectedKeys: [String: Data] = [:]
     @State private var showImagePicker: String?
@@ -135,8 +134,7 @@ struct PasscodeView: View {
     
     let initialImportURL: URL?
     
-    init(mgr: laramgr, initialImportURL: URL? = nil) {
-        self.mgr = mgr
+    init(mgr: AnyObject, initialImportURL: URL? = nil) {
         self.initialImportURL = initialImportURL
     }
     
@@ -174,11 +172,12 @@ struct PasscodeView: View {
     ]
     
     var body: some View {
+        FeatureScaffold(feature: .init(id: "tweak.passcode_theme", title: "Passcode Theme", category: "tweaks", requirements: [.vfs], screen: .passcodeTheme)) {
         NavigationStack {
             Form {
                 Section(header: Text("Import Theme")) {
                     NavigationLink("Explore") {
-                        PasscodeExploreView(mgr: mgr) { url in
+                        PasscodeExploreView { url in
                             importPassthmFile(url: url)
                         }
                     }
@@ -244,6 +243,7 @@ struct PasscodeView: View {
             ) { result in
                 handleFileImport(result)
             }
+        }
         }
         .task {
             if let url = initialImportURL {
@@ -402,117 +402,79 @@ struct PasscodeView: View {
     }
     
     func applyTheme() {
-        guard mgr.sbxready else {
+        guard app.post.isVFSReady else {
             statusMessage = "Error: SBX not ready"
             return
         }
-
         processing = true
         statusMessage = ""
+        passcodeThemeManager.isApplying = true
+        passcodeThemeManager.progress = 0
+        passcodeThemeManager.message = "preparing passcode theme..."
 
-        DispatchQueue.global(qos: .userInitiated).async {
-            guard let basePath = resolveTelephonyBasePath() else {
-                DispatchQueue.main.async {
-                    processing = false
-                    statusMessage = "Error: TelephonyUI cache not found"
-                }
+        Task { @MainActor in
+            let post = app.post
+            guard let basePath = await resolveTelephonyBasePath() else {
+                statusMessage = "Error: TelephonyUI cache not found"
+                passcodeThemeManager.isApplying = false
+                processing = false
                 return
             }
-
-            let fm = FileManager.default
-            guard let enumerator = fm.enumerator(atPath: basePath) else {
-                DispatchQueue.main.async {
-                    processing = false
-                    statusMessage = "Error: failed to enumerate cache"
-                }
-                return
-            }
-
-            var targets: [String: [String]] = [:]
-
-            for case let file as String in enumerator {
-                let lower = file.lowercased()
-                guard lower.hasSuffix(".png") else { continue }
-
-                for i in 0...9 {
-                    if lower.contains("other-2-\(i)--dark") ||
-                        lower.contains("-\(i)-") ||
-                        lower.contains("_\(i)_") ||
-                        lower.contains("_\(i)@") {
-                        targets[String(i), default: []].append("\(basePath)/\(file)")
-                    }
-                }
-            }
-
+            let targets = await Task.detached(priority: .userInitiated) {
+                await PasscodeView.matchingPasscodeImages(basePath: basePath, post: post)
+            }.value
             let total = max(Double(selectedKeys.count), 1.0)
             var successCount = 0
             var failCount = 0
             var errors: [String] = []
 
-            DispatchQueue.main.async {
-                passcodeThemeManager.isApplying = true
-                passcodeThemeManager.progress = 0
-                passcodeThemeManager.message = "preparing passcode theme..."
-            }
-
-            defer {
-                DispatchQueue.main.async {
-                    processing = false
-                    passcodeThemeManager.isApplying = false
-                }
-            }
-
             for (index, item) in selectedKeys.enumerated() {
-                autoreleasepool {
-                    let keyId = item.key
-                    let imageData = item.value
-                    let matched = targets[keyId] ?? []
+                let keyId = item.key
+                let imageData = item.value
+                let matched = targets[keyId] ?? []
+                passcodeThemeManager.progress = Double(index) / total
+                passcodeThemeManager.message = LF("applying %@", keyId)
 
-                    DispatchQueue.main.async {
-                        passcodeThemeManager.progress = Double(index) / total
-                        passcodeThemeManager.message = LF("applying %@", keyId)
-                    }
+                if matched.isEmpty {
+                    failCount += 1
+                    errors.append("no target found for \(keyId)")
+                    continue
+                }
 
-                    if matched.isEmpty {
+                for path in matched {
+                    do {
+                        try await passcodeThemeManager.applyImage(data: imageData, to: path, post: post)
+                        successCount += 1
+                        app.logs.log("applied \(keyId) -> \(path)")
+                    } catch {
                         failCount += 1
-                        errors.append("no target found for \(keyId)")
-                        return
-                    }
-
-                    for path in matched {
-                        do {
-                            try passcodeThemeManager.applyImage(data: imageData, to: path)
-                            successCount += 1
-                            mgr.logmsg("applied \(keyId) -> \(path)")
-                        } catch {
-                            failCount += 1
-                            errors.append("\(path): \(error.localizedDescription)")
-                            mgr.logmsg("failed \(path): \(error.localizedDescription)")
-                        }
+                        errors.append("\(path): \(error.localizedDescription)")
+                        app.logs.log("failed \(path): \(error.localizedDescription)")
                     }
                 }
             }
 
-            DispatchQueue.main.async {
-                passcodeThemeManager.progress = 1.0
+            passcodeThemeManager.progress = 1.0
 
-                if failCount == 0 {
-                    passcodeThemeManager.message = "Done"
-                    statusMessage = LF("applied %d file(s)", successCount)
-                } else {
-                    passcodeThemeManager.message = L("Completed with errors")
-                    statusMessage = LF("applied %d, failed %d", successCount, failCount) + "\n\n" + errors.joined(separator: "\n")
-                }
+            if failCount == 0 {
+                passcodeThemeManager.message = "Done"
+                statusMessage = LF("applied %d file(s)", successCount)
+            } else {
+                passcodeThemeManager.message = L("Completed with errors")
+                statusMessage = LF("applied %d, failed %d", successCount, failCount) + "\n\n" + errors.joined(separator: "\n")
             }
+            passcodeThemeManager.isApplying = false
+            processing = false
         }
     }
 
-    func resolveTelephonyBasePath() -> String? {
+    func resolveTelephonyBasePath() async -> String? {
+        guard let cacheEntries = await app.post.listDirectoryAsync(path: "/var/mobile/Library/Caches") else { return nil }
         for version in telephonyOptions {
             let path = "/var/mobile/Library/Caches/\(version)"
 
-            if sbxdirExists(path: path) {
-                mgr.logmsg("TelephonyUI cache: \(path)")
+            if cacheEntries.contains(where: { $0.name == version && $0.isDirectory }) {
+                app.logs.log("TelephonyUI cache: \(path)")
                 return path
             }
         }
@@ -520,44 +482,60 @@ struct PasscodeView: View {
         return nil
     }
 
-    func sbxdirExists(path: String) -> Bool {
-        var isDir: ObjCBool = false
-        return FileManager.default.fileExists(
-            atPath: path,
-            isDirectory: &isDir
-        ) && isDir.boolValue
+    func sbxdirExists(path: String) async -> Bool {
+        await app.post.listDirectoryAsync(path: path) != nil
+    }
+
+    nonisolated static func matchingPasscodeImages(basePath: String, post: PostExploitModel) async -> [String: [String]] {
+        var matches: [String: [String]] = [:]
+        var visited = Set<String>()
+        var inspected = 0
+        func walk(_ path: String, depth: Int) async {
+            guard depth < 8, inspected < 4096, visited.insert(path).inserted else { return }
+            let entries = await post.listDirectoryAsync(path: path)
+            guard let entries else { return }
+            for entry in entries.prefix(1024) {
+                inspected += 1
+                let fullPath = path == "/" ? "/\(entry.name)" : "\(path)/\(entry.name)"
+                if entry.isDirectory {
+                    await walk(fullPath, depth: depth + 1)
+                    continue
+                }
+                let lower = entry.name.lowercased()
+                guard lower.hasSuffix(".png") else { continue }
+                for digit in 0...9 where lower.contains("other-2-\(digit)--dark") || lower.contains("-\(digit)-") || lower.contains("_\(digit)_") || lower.contains("_\(digit)@") {
+                    matches[String(digit), default: []].append(fullPath)
+                }
+            }
+        }
+        await walk(basePath, depth: 0)
+        return matches
     }
     
     func restoreTheme() {
-        guard mgr.sbxready else {
+        guard app.post.isVFSReady else {
             statusMessage = "Error: SBX not ready"
             return
         }
         processing = true
         statusMessage = ""
 
-        DispatchQueue.global(qos: .userInitiated).async {
-            guard let basePath = resolveTelephonyBasePath() else {
-                DispatchQueue.main.async {
-                    processing = false
-                    statusMessage = "Error: TelephonyUI cache not found"
-                }
+        Task { @MainActor in
+            guard let basePath = await resolveTelephonyBasePath() else {
+                processing = false
+                statusMessage = "Error: TelephonyUI cache not found"
                 return
             }
 
             do {
-                try passcodeThemeManager.restoreAll(basePath: basePath) { msg in
-                    mgr.logmsg(msg)
+                try await passcodeThemeManager.restoreAll(basePath: basePath, post: app.post) { msg in
+                    app.logs.log(msg)
                 }
-                DispatchQueue.main.async {
-                    processing = false
-                    statusMessage = "Originals restored"
-                }
+                processing = false
+                statusMessage = "Originals restored"
             } catch {
-                DispatchQueue.main.async {
-                    processing = false
-                    statusMessage = LF("Error: %@", error.localizedDescription)
-                }
+                processing = false
+                statusMessage = LF("Error: %@", error.localizedDescription)
             }
         }
     }
