@@ -20,6 +20,15 @@ DROPPED_FEATURE_IDS = ["remote.remotecall", "tweak.jit", "tweak.darkboard",
 
 
 class RebuildContractTests(unittest.TestCase):
+    def test_observableobject_files_import_combine(self):
+        for relative_path in (
+            "lara/app/models/SettingsStore.swift",
+            "lara/views/fm/SantanderView.swift",
+        ):
+            source = (ROOT / relative_path).read_text(encoding="utf-8")
+            with self.subTest(file=relative_path):
+                self.assertIn("import Combine", source)
+
     def test_swift_source_basenames_are_unique_for_xcode_localization_outputs(self):
         names = [path.name for path in (ROOT / "lara").rglob("*.swift")]
         duplicates = sorted(name for name, count in Counter(names).items() if count > 1)
