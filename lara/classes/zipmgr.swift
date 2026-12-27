@@ -123,7 +123,6 @@ public class ZipArchive {
     private let data: Data
     public private(set) var entries: [ZipEntry] = []
     private var entryMap: [String: ZipEntry]
-    private let mgr = laramgr.shared
     private var error = ""
 
     public init(data: Data) throws {
@@ -144,7 +143,7 @@ public class ZipArchive {
         guard entry.dataOffset < UInt64(data.count),
               end <= data.count else {
             error = "(zip) entry data out of bounds"
-            mgr.logmsg("\(error)")
+            globallogger.log("\(error)")
             throw ZipError.corruptArchive("\(error)")
         }
 
@@ -153,7 +152,7 @@ public class ZipArchive {
             let raw = data.subdata(in: Int(entry.dataOffset)..<Int(end))
             guard raw.zipCRC32 == entry.crc32 else {
                 error = "(zip) crc mismatch"
-                mgr.logmsg("\(error)")
+                globallogger.log("\(error)")
                 throw ZipError.crcMismatch
             }
             return raw
@@ -162,13 +161,13 @@ public class ZipArchive {
             let decompressed = try decompressDeflate(raw, decompressedSize: Int(entry.uncompressedSize))
             guard decompressed.zipCRC32 == entry.crc32 else {
                 error = "(zip) crc mismatch"
-                mgr.logmsg("\(error)")
+                globallogger.log("\(error)")
                 throw ZipError.crcMismatch
             }
             return decompressed
         default:
             error = "(zip) unsupported compression, not a valid .zip"
-            mgr.logmsg("\(error)")
+            globallogger.log("\(error)")
             throw ZipError.unsupportedCompression
         }
     }
@@ -176,7 +175,7 @@ public class ZipArchive {
     private func scanEntries() throws {
         guard data.count >= 22 else {
             error = "(zip) too small"
-            mgr.logmsg("\(error)")
+            globallogger.log("\(error)")
             throw ZipError.corruptArchive("\(error)")
         }
 
@@ -202,7 +201,7 @@ public class ZipArchive {
 
         guard cdOffset + cdSize <= UInt64(data.count) else {
             error = "(zip) cd out of bounds"
-            mgr.logmsg("\(error)")
+            globallogger.log("\(error)")
             throw ZipError.corruptArchive("\(error)")
         }
 
@@ -210,13 +209,13 @@ public class ZipArchive {
         for _ in 0..<totalEntries {
             guard pos + 46 <= data.count else {
                 error = "(zip) cd entry truncated"
-                mgr.logmsg("\(error)")
+                globallogger.log("\(error)")
                 throw ZipError.corruptArchive("\(error)")
             }
             let sig: UInt32 = data.scan(at: pos)
             guard sig == cdSignature else {
                 error = "(zip) bad cd sig"
-                mgr.logmsg("\(error)")
+                globallogger.log("\(error)")
                 throw ZipError.corruptArchive("\(error)")
             }
 
@@ -272,13 +271,13 @@ public class ZipArchive {
         let off = Int(lfhOffset)
         guard off + 30 <= data.count else {
             error = "(zip) lfh truncated"
-            mgr.logmsg("\(error)")
+            globallogger.log("\(error)")
             throw ZipError.corruptArchive("\(error)")
         }
         let sig: UInt32 = data.scan(at: off)
         guard sig == lfhSignature else {
             error = "(zip) bad lfh sig"
-            mgr.logmsg("\(error)")
+            globallogger.log("\(error)")
             throw ZipError.corruptArchive("\(error)")
         }
         let nameLen: UInt16 = data.scan(at: off + 26)
@@ -312,7 +311,7 @@ public class ZipArchive {
 
         guard status == Z_STREAM_END else {
             error = "(zip) raw deflate failed with zlib status \(status)"
-            mgr.logmsg("\(error)")
+            globallogger.log("\(error)")
             throw ZipError.corruptArchive("\(error)")
         }
         return result.prefix(actualSize)
@@ -328,7 +327,7 @@ public class ZipArchive {
             }
         }
         error = "(zip) no eocd"
-        mgr.logmsg("\(error)")
+        globallogger.log("\(error)")
         throw ZipError.corruptArchive("\(error)")
     }
 
@@ -401,7 +400,6 @@ private func crc32OfFile(at url: URL) -> (crc: UInt32, data: Data) {
 }
 
 public func createZipArchive(fromDirectory sourceURL: URL, to destinationURL: URL, compressionMethod: UInt16 = 0) throws {
-    let mgr = laramgr.shared
     var error = ""
     let fm = FileManager.default
     var fileEntries: [(name: String, data: Data, crc32: UInt32)] = []
@@ -411,7 +409,7 @@ public func createZipArchive(fromDirectory sourceURL: URL, to destinationURL: UR
 
     guard let enumerator = fm.enumerator(at: resolvedSource, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else {
         error = "(zip) cannot enumerate source directory"
-        mgr.logmsg("\(error)")
+        globallogger.log("\(error)")
         throw ZipError.corruptArchive("\(error)")
     }
 
@@ -432,7 +430,7 @@ public func createZipArchive(fromDirectory sourceURL: URL, to destinationURL: UR
 
     guard fm.createFile(atPath: destinationURL.path, contents: nil, attributes: nil) else {
         error = "(zip) cannot create output file"
-        mgr.logmsg("\(error)")
+        globallogger.log("\(error)")
         throw ZipError.corruptArchive("\(error)")
     }
     let fh = try FileHandle(forWritingTo: destinationURL)

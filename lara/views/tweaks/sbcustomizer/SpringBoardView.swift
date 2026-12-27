@@ -48,10 +48,11 @@ struct GeneralOption: Identifiable {
 }
 
 struct SpringBoardView: View {
+    @EnvironmentObject private var app: AppEnvironment
+    init(mgr: AnyObject? = nil) {}
     // list of options
     @State var tweakOptions: [GeneralOption] = [
         .init(value: getDefaultStr(forKey: "Dock"), key: "Dock", sbType: .dock, title: NSLocalizedString("Dock", comment: "Springboard tool"), imageName: "dock.rectangle", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Color", "Disabled"]),
-        .init(value: getDefaultStr(forKey: "HomeBar"), key: "HomeBar", title: NSLocalizedString("Home Bar", comment: "Springboard tool"), imageName: "iphone", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Disabled"], maxVers: 26.0),
         .init(value: getDefaultStr(forKey: "FolderBG"), key: "FolderBG", sbType: .folder, title: NSLocalizedString("Folder Background", comment: "Springboard tool"), imageName: "folder", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Color", "Disabled"]),
         .init(value: getDefaultStr(forKey: "FolderBlur"), key: "FolderBlur", sbType: .folderBG, title: NSLocalizedString("Folder Blur", comment: "Springboard tool"), imageName: "folder.circle", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Color", "Disabled"]),
         .init(value: getDefaultStr(forKey: "CCModuleBG"), key: "CCModuleBG", sbType: .module, title: NSLocalizedString("CC Module Background", comment: "Springboard tool"), shortTitle: "CC Module BG", imageName: "switch.2", fileType: OverwritingFileTypes.cc, options: ["Visible", "Color", "Disabled"]),
@@ -62,10 +63,8 @@ struct SpringBoardView: View {
         .init(value: getDefaultStr(forKey: "NotifShadow"), key: "NotifShadow", sbType: .notifShadow, title: NSLocalizedString("Notification Banner Shadow", comment: "Springboard tool"), shortTitle: "Notification Shadow", imageName: "platter.filled.top.iphone", fileType: OverwritingFileTypes.springboard, options: ["Visible", "Color", "Disabled"]),
     ]
 
-    let mgr: laramgr
     let replacementPaths: [String: [String]] = [
         SpringBoardOptions.DockHidden.rawValue: ["CoreMaterial.framework/dockDark.materialrecipe", "CoreMaterial.framework/dockLight.materialrecipe"],
-        SpringBoardOptions.HomeBarHidden.rawValue: ["MaterialKit.framework/Assets.car"],
         SpringBoardOptions.FolderBGHidden.rawValue: ["SpringBoardHome.framework/folderLight.materialrecipe", "SpringBoardHome.framework/folderDark.materialrecipe", "SpringBoardHome.framework/folderDarkSimplified.materialrecipe"],
         SpringBoardOptions.FolderBlurDisabled.rawValue: ["SpringBoardHome.framework/folderExpandedBackgroundHome.materialrecipe", "SpringBoardHome.framework/folderExpandedBackgroundHomeSimplified.materialrecipe"],
         SpringBoardOptions.SwitcherBlurDisabled.rawValue: ["SpringBoard.framework/homeScreenBackdrop-application.materialrecipe", "SpringBoard.framework/homeScreenBackdrop-switcher.materialrecipe"],
@@ -76,6 +75,7 @@ struct SpringBoardView: View {
     ]
     
     var body: some View {
+        FeatureScaffold(feature: .init(id: "tweak.springboard_customizer", title: "SpringBoard Customizer", category: "tweaks", requirements: [.vfs], screen: .springBoardCustomizer)) {
         NavigationStack {
             List {
                 Section(header: HeaderLabel(text: "Applying", icon: "checkmark")) {
@@ -118,7 +118,7 @@ struct SpringBoardView: View {
                                             .frame(width: 40)
                                             .onChange(of: option.color) { newcolor in
                                                 do {
-                                                    try SpringboardColorManager.createColor(forType: option.sbType!, color: CIColor(color: UIColor(newcolor)), blur: Int(option.blur), asTemp: false)
+                                                    try SpringboardColorManager.createColor(forType: option.sbType!, color: CIColor(color: UIColor(newcolor)), blur: Int(option.blur), post: app.post, asTemp: false)
                                                     print("Success")
                                                 } catch {
                                                     print(error.localizedDescription)
@@ -135,7 +135,7 @@ struct SpringBoardView: View {
                                 }
                                 Slider(value: $option.blur, in: 0...150, step: 1.0, onEditingChanged: { _ in
                                     do {
-                                        try SpringboardColorManager.createColor(forType: option.sbType!, color: CIColor(color: UIColor(option.color)), blur: Int(option.blur), asTemp: false)
+                                        try SpringboardColorManager.createColor(forType: option.sbType!, color: CIColor(color: UIColor(option.color)), blur: Int(option.blur), post: app.post, asTemp: false)
                                         print("Success")
                                     } catch {
                                         print(error.localizedDescription)
@@ -150,6 +150,7 @@ struct SpringBoardView: View {
             .onAppear {
                 load()
             }
+        }
         }
     }
 
@@ -168,8 +169,8 @@ struct SpringBoardView: View {
     
     func apply(_ sbType: SpringboardColorManager.SpringboardType, _ color: Color, _ blur: Int, save: Bool = true) -> Bool {
         do {
-            try SpringboardColorManager.createColor(forType: sbType, color: CIColor(color: UIColor(color)), blur: blur, asTemp: !save)
-            SpringboardColorManager.applyColor(forType: sbType, asTemp: !save)
+            try SpringboardColorManager.createColor(forType: sbType, color: CIColor(color: UIColor(color)), blur: blur, post: app.post, asTemp: !save)
+            SpringboardColorManager.applyColor(forType: sbType, post: app.post, asTemp: !save)
             if !save {
                 try SpringboardColorManager.deteleColor(forType: sbType)
             }
@@ -212,7 +213,7 @@ struct SpringBoardView: View {
                         }
                     } else {
                         do {
-                            try SpringboardColorManager.revertFiles(forType: option.sbType!)
+                            try SpringboardColorManager.revertFiles(forType: option.sbType!, post: app.post)
                             print("Successfully applied tweak \"" + option.title + "\"")
                         } catch {
                             print("Failed to apply tweak \"" + option.title + "\"!!!")
@@ -247,51 +248,14 @@ struct SpringBoardView: View {
         if failed {
             Alertinator.shared.alert(title: "useless ass alert", body: "something failed while applying tweaks")
         } else {
-            Alertinator.shared.alert(title: "Success!", body: "Respring to see changes.", actionLabel: "Respring", action: { mgr.respring() })
+            Alertinator.shared.alert(title: "Success!", body: "Respring to see changes.", actionLabel: "Respring", action: { app.respring() })
         }
     }
     
     // MARK: sigh     //UIApplication.shared.alert(title: NSLocalizedString("Successfully applied tweaks", comment: "Successfully applied tweaks"), body: NSLocalizedString("Respring to see changes", comment: "Respring to see changes"))
     func overwriteFile<Value>(typeOfFile: OverwritingFileTypes, fileIdentifier: String, _ value: Value) -> Bool {
-        // find the path and replace the file
-        // springboard option
-        if typeOfFile == OverwritingFileTypes.springboard {
-            // springboard tweak being applied
-            if replacementPaths[fileIdentifier] != nil {
-                var succeeded = true
-                for path in replacementPaths[fileIdentifier]! {
-                    if fileIdentifier == "HomeBar" && value as? Bool == false {
-                        if let url: URL = Bundle.main.url(forResource: "HomeBarAssets", withExtension: "car") {
-                            do {
-                                let replacementCar = try Data(contentsOf: url)
-                                //try MDC.overwriteFile(at: "/System/Library/PrivateFrameworks/" + path, with: replacementCar)
-                            } catch {
-                                print(error.localizedDescription)
-                                succeeded = false
-                            }
-                        } else {
-                            print("Home bar file not found!")
-                            return false
-                        }
-                    } else {
-                        let randomGarbage = Data("###".utf8)
-                        
-                        let result = laramgr.shared.lara_overwritefile(target: "/System/Library/PrivateFrameworks/" + path, data: randomGarbage)
-                        
-                        if result.ok {
-                            print("i hope it worked")
-                        } else {
-                            print("it didn't")
-                        }
-                        
-                        return true
-                    }
-                }
-                return succeeded
-            }
-        }
-        
-        return true
+        _ = (typeOfFile, fileIdentifier, value)
+        return false
     }
 }
 

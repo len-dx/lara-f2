@@ -13,7 +13,7 @@ import SwiftUI
 let gpCurrentPath = "/var/Managed Preferences/mobile/.GlobalPreferences.plist"
 
 struct LiquidGlassView: View {
-    @EnvironmentObject private var mgr: laramgr
+    @EnvironmentObject private var app: AppEnvironment
     
     @State private var gpCurrentDict: NSMutableDictionary = NSMutableDictionary()
     @State private var trueBool: Bool = true
@@ -21,6 +21,7 @@ struct LiquidGlassView: View {
     @State private var dumbassToggleThatMakesTheViewUpdate: Bool = false
     
     var body: some View {
+        FeatureScaffold(feature: .init(id: "tweak.liquid_glass", title: "Liquid Glass", category: "tweaks", requirements: [.vfs], screen: .liquidGlass)) {
         NavigationStack {
             List {
                 Section(header: HeaderLabel(text: "Applying", icon: "checkmark")) {
@@ -55,21 +56,25 @@ struct LiquidGlassView: View {
                 loadGPData()
             }
         }
+        }
     }
     
     // MARK: file loading functions. root you said that making my comments uppercase sounds like i'm vibecoding so this will all be lowercase from now on.
     private func loadGPData() {
         let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let gpSavedURL = docsDir.appendingPathComponent("SavedGlobalPrefs.plist")
-        let gpCurrentURL = URL(fileURLWithPath: gpCurrentPath)
-        
         do {
             if !FileManager.default.fileExists(atPath: gpSavedURL.path) {
-                try FileManager.default.copyItem(at: gpCurrentURL, to: gpSavedURL)
+                guard let original = app.post.readFile(path: gpCurrentPath, maxSize: 8 * 1024 * 1024) else {
+                    throw L("Unable to read property list")
+                }
+                try original.write(to: gpSavedURL, options: .atomic)
             }
-            chmod(gpSavedURL.path, 0o644)
-            
-            gpCurrentDict = try NSMutableDictionary(contentsOf: URL(fileURLWithPath: gpCurrentPath), error: ())
+            guard let data = app.post.readFile(path: gpCurrentPath, maxSize: 8 * 1024 * 1024),
+                  let dictionary = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? NSMutableDictionary else {
+                throw L("Unable to read property list")
+            }
+            gpCurrentDict = dictionary
         } catch {
             Alertinator.shared.alert(title: "Failed to load Global Preferences data!", body: "Please restart the app and try again.")
         }
@@ -79,7 +84,7 @@ struct LiquidGlassView: View {
     func applyLiquidGlass() {
         do {
             let gpData = try verifyPlist(gpCurrentDict, targetPath: gpCurrentPath)
-            let result = mgr.lara_overwritefile(target: gpCurrentPath, data: gpData)
+            let result = app.post.overwriteFile(target: gpCurrentPath, data: gpData)
             
             if result.ok {
                 lara_flush_cfprefsd()
@@ -100,7 +105,7 @@ struct LiquidGlassView: View {
             if FileManager.default.fileExists(atPath: gpSavedURL.path) {
                 let restored = try NSMutableDictionary(contentsOf: gpSavedURL, error: ())
                 let gpData = try verifyPlist(restored, targetPath: gpCurrentPath)
-                let result = mgr.lara_overwritefile(target: gpCurrentPath, data: gpData)
+                let result = app.post.overwriteFile(target: gpCurrentPath, data: gpData)
                 if !result.ok {
                     throw "Overwrite failed: \(result.message)"
                 }

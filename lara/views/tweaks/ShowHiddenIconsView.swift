@@ -6,7 +6,8 @@
 import SwiftUI
 
 struct ShowHiddenIconsView: View {
-    @ObservedObject var mgr: laramgr
+    @EnvironmentObject private var app: AppEnvironment
+    init(mgr: AnyObject? = nil) {}
 
     private let key = "SBIconVisibility"
     private let path = fileloc.globalprefs.rawValue
@@ -17,6 +18,7 @@ struct ShowHiddenIconsView: View {
     @State private var confirmRebuildDB = false
 
     var body: some View {
+        FeatureScaffold(feature: .init(id: "tweak.show_hidden_icons", title: "Show Hidden Icons", category: "tweaks", requirements: [.vfs], screen: .showHiddenIcons)) {
         List {
             Section(
                 header: HeaderLabel(text: "Home Screen", icon: "app.badge"),
@@ -118,10 +120,11 @@ struct ShowHiddenIconsView: View {
         } message: {
             Text("This matches Nugget's \"Rebuild SpringBoard Application State DB\" option. It replaces SpringBoard's applicationState.db with an empty file so SpringBoard can rebuild it. You should reboot the device after applying. Respring may leave SpringBoard on a black screen. Rebuilding this DB can also reset some app/widget state, including widget configuration. Continue only if you accept that risk.")
         }
+        }
     }
 
     private var canWrite: Bool {
-        mgr.sbxready || mgr.vfsready
+        app.post.isVFSReady
     }
 
     private func loadState() {
@@ -133,7 +136,7 @@ struct ShowHiddenIconsView: View {
         isLoading = true
         defer { isLoading = false }
 
-        let result = mgr.getplistvalue(path: path, key: key)
+        let result = app.post.plistValue(path: path, key: key)
         if result.ok, let value = result.value as? Bool {
             isEnabled = value
         } else {
@@ -150,11 +153,7 @@ struct ShowHiddenIconsView: View {
         isLoading = true
         defer { isLoading = false }
 
-        let result = mgr.setplistvalue(
-            path: path,
-            key: (key, enabled ? true : nil),
-            force: true
-        )
+        let result = app.post.setPlistValue(path: path, key: key, value: enabled ? true : nil, force: true)
 
         if result.ok {
             isEnabled = enabled
@@ -188,7 +187,7 @@ struct ShowHiddenIconsView: View {
 
         var failures: [String] = []
         for dbPath in dbPaths {
-            let result = mgr.lara_overwritefile(target: dbPath, data: Data())
+            let result = app.post.overwriteFile(target: dbPath, data: Data())
             if !result.ok {
                 failures.append("\(dbPath): \(result.message)")
             }
@@ -204,6 +203,6 @@ struct ShowHiddenIconsView: View {
 
 #Preview {
     NavigationStack {
-        ShowHiddenIconsView(mgr: laramgr.shared)
+        ShowHiddenIconsView()
     }
 }

@@ -792,3 +792,7 @@
 "Required Apple app container was not found" = "未找到所需的 Apple App 容器";
 "Install Pocket Poster or LiveContainer first" = "请先安装 Pocket Poster 或 LiveContainer";
 "VFS is not ready or directory listing failed" = "VFS 尚未就绪或目录列表失败";
+"Unable to read material file." = "?????????";
+"Failed to read MobileGestalt." = "?? MobileGestalt ???";
+"Detection only. No deletion action is exposed." = "????????????";
+"Failed to read original passcode image" = "???????????";

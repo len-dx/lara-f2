@@ -12,7 +12,6 @@ private struct varcleanmatch: Identifiable, Hashable {
     let name: String
     let isdir: Bool
     let issymlink: Bool
-    var isselected: Bool
 
     var id: String { path }
 }
@@ -25,25 +24,14 @@ private struct varcleangroup: Identifiable, Hashable {
 }
 
 struct VarCleanView: View {
-    @ObservedObject private var mgr = laramgr.shared
     @State private var groups: [varcleangroup] = []
     @State private var isrefreshing = false
-    @State private var isdeleting = false
     @State private var statusmsg: String?
-    @State private var showdeleteconfirm = false
-
-    private var cleanupok: Bool { mgr.sbxready }
-
-    private var selectedcount: Int {
-        groups.reduce(0) { $0 + $1.items.filter(\.isselected).count }
-    }
-
     var body: some View {
+        FeatureScaffold(feature: .init(id: "tweak.varclean", title: "VarClean", category: "tweaks", requirements: [.vfs], screen: .varClean)) {
         List {
             Section("Status") {
-                Text(L(cleanupok
-                     ? "Cleanup enabled via sandbox escape."
-                     : "Detection only. Escape the sandbox to delete matched paths."))
+                Text(L("Detection only. No deletion action is exposed."))
                     .foregroundColor(.secondary)
 
                 if let statusmsg, !statusmsg.isEmpty {
@@ -63,29 +51,14 @@ struct VarCleanView: View {
                     Section(groups[groupidx].path) {
                         ForEach(groups[groupidx].items.indices, id: \.self) { itemidx in
                             let item = groups[groupidx].items[itemidx]
-                            Button {
-                                guard cleanupok else { return }
-                                groups[groupidx].items[itemidx].isselected.toggle()
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Text(item.issymlink ? "🔗" : (item.isdir ? "🗂️" : "📄"))
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(item.name)
-                                            .foregroundColor(.primary)
-                                        Text(item.path)
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
-                                            .lineLimit(2)
-                                    }
-                                    Spacer()
-                                    if cleanupok {
-                                        Image(systemName: item.isselected ? "checkmark.circle.fill" : "circle")
-                                            .foregroundColor(item.isselected ? .red : .secondary)
-                                    }
+                            HStack(spacing: 12) {
+                                Text(item.issymlink ? "🔗" : (item.isdir ? "🗂️" : "📄"))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.name).foregroundColor(.primary)
+                                    Text(item.path).font(.caption).foregroundColor(.secondary).lineLimit(2)
                                 }
+                                Spacer()
                             }
-                            .buttonStyle(.plain)
-                            .disabled(!cleanupok)
                         }
                     }
                 }
@@ -105,36 +78,11 @@ struct VarCleanView: View {
                 }
                 .disabled(isrefreshing || isdeleting)
 
-                Button(L(selectedcount == 0 ? "Select All" : "Clear")) {
-                    toggleselection()
-                }
-                .disabled(!cleanupok || groups.isEmpty || isdeleting)
-
-                Button("Clean") {
-                    showdeleteconfirm = true
-                }
-                .disabled(!cleanupok || selectedcount == 0 || isdeleting)
             }
         }
         .task {
             await refresh()
         }
-        .alert("Delete Selected Items?", isPresented: $showdeleteconfirm) {
-            Button("Cancel", role: .cancel) {}
-            Button("Delete", role: .destructive) {
-                Task { await deleteselected() }
-            }
-        } message: {
-            Text(LF("Delete %d matched paths?", selectedcount))
-        }
-    }
-
-    private func toggleselection() {
-        let shouldselect = selectedcount == 0
-        for groupidx in groups.indices {
-            for itemidx in groups[groupidx].items.indices {
-                groups[groupidx].items[itemidx].isselected = shouldselect
-            }
         }
     }
 
@@ -157,41 +105,6 @@ struct VarCleanView: View {
         }
     }
 
-    @MainActor
-    private func deleteselected() async {
-        guard cleanupok else { return }
-        isdeleting = true
-        defer { isdeleting = false }
-
-        let selectedpaths = groups
-            .flatMap(\.items)
-            .filter(\.isselected)
-            .map(\.path)
-            .sorted { $0.count > $1.count }
-
-        var deletedcount = 0
-        var failures: [String] = []
-        let filemgr = FileManager.default
-
-        for path in selectedpaths {
-            do {
-                if filemgr.fileExists(atPath: path) {
-                    try filemgr.removeItem(atPath: path)
-                }
-                deletedcount += 1
-            } catch {
-                failures.append("\(path): \(error.localizedDescription)")
-            }
-        }
-
-        if failures.isEmpty {
-            statusmsg = LF("Deleted %d paths.", deletedcount)
-        } else {
-            statusmsg = LF("Deleted %d paths, failed %d.", deletedcount, failures.count)
-        }
-
-        await refresh()
-    }
 }
 
 private func loadvarcleangroups() -> [varcleangroup] {
@@ -232,7 +145,6 @@ private func loadvarcleangroups() -> [varcleangroup] {
                 name: (probepath as NSString).lastPathComponent,
                 isdir: isdir.boolValue,
                 issymlink: issymlink.boolValue,
-                isselected: false
             )
             grouped[grouppath, default: []].append(match)
         }

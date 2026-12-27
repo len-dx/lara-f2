@@ -14,6 +14,7 @@ struct PasscodeRepoView: View {
     @State private var newRepoURL = ""
 
     var body: some View {
+        FeatureScaffold(feature: .init(id: "tweak.passcode_theme", title: "Passcode Theme", category: "tweaks", requirements: [.vfs], screen: .passcodeTheme)) {
         NavigationStack {
             List {
                 Section {
@@ -112,6 +113,7 @@ struct PasscodeRepoView: View {
             } message: {
                 Text("Enter the URL to a passcode theme repo JSON.")
             }
+        }
         }
     }
 }

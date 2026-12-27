@@ -17,7 +17,7 @@ enum replaceoption: String, CaseIterable, Identifiable {
 }
 
 struct CardView: View {
-    @ObservedObject private var mgr = laramgr.shared
+    @EnvironmentObject private var app: AppEnvironment
     @State private var cards: [carditem] = []
     @State private var status: String?
     @State private var working = false
@@ -113,6 +113,7 @@ struct CardView: View {
     }
     
     var body: some View {
+        FeatureScaffold(feature: .init(id: "tweak.card_overwrite", title: "Card Overwrite", category: "tweaks", requirements: [.vfs], screen: .cardOverwrite)) {
         List {
             Section {
                 Button {
@@ -214,7 +215,7 @@ struct CardView: View {
                 Button("Respring") {
                     status = nil
                     promptforrespring = false
-                    mgr.respring()
+                    app.respring()
                 }
                 Button("Later", role: .cancel) {
                     status = nil
@@ -256,6 +257,7 @@ struct CardView: View {
         }
         .onAppear {
             refresh()
+        }
         }
     }
 
@@ -399,7 +401,7 @@ struct CardView: View {
             return img
         }
 
-        if mgr.vfsready, let data = mgr.vfsread(path: card.imgpath, maxSize: 8 * 1024 * 1024) {
+        if app.post.isVFSReady, let data = app.post.readFile(path: card.imgpath, maxSize: 8 * 1024 * 1024) {
             if lower.hasSuffix(".pdf") {
                 if let doc = PDFDocument(data: data),
                    let page = doc.page(at: 0) {
@@ -570,24 +572,11 @@ struct CardView: View {
     }
 
     private func readprefersbx(path: String, maxsize: Int) -> Data? {
-        if let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) {
-            return data.count > maxsize ? data.prefix(maxsize) : data
-        }
-        if mgr.vfsready {
-            return mgr.vfsread(path: path, maxSize: maxsize)
-        }
-        return nil
+        app.post.readFile(path: path, maxSize: maxsize)
     }
 
     private func writeprefersbx(path: String, data: Data) -> Bool {
-        do {
-            print("(card) writing to \(path)")
-            try data.write(to: URL(fileURLWithPath: path), options: .atomic)
-            return true
-        } catch {
-            guard mgr.vfsready else { return false }
-            return mgr.vfsoverwritewithdata(target: path, data: data)
-        }
+        app.post.writeFile(path: path, data: data).ok
     }
 }
 

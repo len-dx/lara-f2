@@ -792,3 +792,7 @@
 "Required Apple app container was not found" = "Required Apple app container was not found";
 "Install Pocket Poster or LiveContainer first" = "Install Pocket Poster or LiveContainer first";
 "VFS is not ready or directory listing failed" = "VFS is not ready or directory listing failed";
+"Unable to read material file." = "Unable to read material file.";
+"Failed to read MobileGestalt." = "Failed to read MobileGestalt.";
+"Detection only. No deletion action is exposed." = "Detection only. No deletion action is exposed.";
+"Failed to read original passcode image" = "Failed to read original passcode image";

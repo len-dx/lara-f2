@@ -8,7 +8,6 @@
 import SwiftUI
 
 struct PasscodeExploreView: View {
-    @ObservedObject var mgr: laramgr
     @ObservedObject private var gallery = PasscodeGalleryManager.shared
 
     @State private var searchTerm = ""
@@ -40,6 +39,7 @@ struct PasscodeExploreView: View {
     }
 
     var body: some View {
+        FeatureScaffold(feature: .init(id: "tweak.passcode_theme", title: "Passcode Theme", category: "tweaks", requirements: [.vfs], screen: .passcodeTheme)) {
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 14)], spacing: 14) {
                 ForEach(displayed) { theme in
@@ -70,6 +70,7 @@ struct PasscodeExploreView: View {
         .refreshable { await gallery.loadThemes(forceRefresh: true) }
         .task { if gallery.themes.isEmpty { await gallery.loadThemes() } }
         .alert("Passcode Themes", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) { Button("OK", role: .cancel) {} } message: { Text(L(alertMessage ?? "")) }
+        }
     }
 
     private var loadingView: some View {

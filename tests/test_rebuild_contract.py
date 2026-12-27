@@ -450,6 +450,10 @@ class RebuildContractTests(unittest.TestCase):
             "Required Apple app container was not found",
             "Install Pocket Poster or LiveContainer first",
             "VFS is not ready or directory listing failed",
+            "Unable to read material file.",
+            "Failed to read MobileGestalt.",
+            "Detection only. No deletion action is exposed.",
+            "Failed to read original passcode image",
         )
         for locale in ("en", "zh-Hans", "zh-Hant"):
             table = (ROOT / "lara" / f"{locale}.lproj" / "Localizable.strings").read_text(encoding="utf-8-sig")
@@ -546,6 +550,95 @@ class RebuildContractTests(unittest.TestCase):
         for token in ("lara_autorun.log", "freopen(", "gAutorunMode = isAutorun"):
             with self.subTest(app_entry_token=token):
                 self.assertIn(token, app_entry)
+
+    def test_kept_tweak_views_do_not_reference_laramgr_or_raw_c(self):
+        relative_paths = (
+            "lara/views/tweaks/sbcustomizer/SpringBoardView.swift",
+            "lara/views/tweaks/sbcustomizer/SBCustomizerHandler.swift",
+            "lara/views/tweaks/liquidglass/LiquidGlassView.swift",
+            "lara/views/tweaks/passcode/PasscodeView.swift",
+            "lara/views/tweaks/passcode/PasscodeRepoView.swift",
+            "lara/views/tweaks/passcode/PasscodeExploreView.swift",
+            "lara/views/tweaks/CardView.swift",
+            "lara/views/tweaks/FontPicker.swift",
+            "lara/views/tweaks/SystemColor.swift",
+            "lara/views/tweaks/dirtyZero/dirtyZeroView.swift",
+            "lara/views/tweaks/ShowHiddenIconsView.swift",
+            "lara/views/tweaks/mobilegestalt/GestaltView.swift",
+            "lara/views/tweaks/mobilegestalt/GestaltFileView.swift",
+            "lara/views/tweaks/VarCleanView.swift",
+            "lara/views/tweaks/AppsView.swift",
+            "lara/views/tweaks/WhitelistView.swift",
+        )
+        raw_call = re.compile(
+            r"\b(?:ds_|vfs_|sbx_|apfs_|ota_|screentime_|decrypt_)\w*\s*\("
+        )
+        for relative_path in relative_paths:
+            path = ROOT / relative_path
+            self.assertTrue(path.exists(), f"missing kept tweak source: {path}")
+            source = path.read_text(encoding="utf-8")
+            with self.subTest(file=relative_path):
+                self.assertNotIn("laramgr", source)
+                self.assertIsNone(raw_call.search(source), "raw C service call remains")
+                self.assertTrue(
+                    "FeatureScaffold(" in source
+                    or "FeatureScreen." in source
+                    or "app.post." in source
+                    or "post." in source,
+                    "view must use the feature scaffold or post-exploit model",
+                )
+        for helper_path in (
+            "lara/views/tweaks/liquidglass/LiquidGlassPreview.swift",
+            "lara/classes/tweaks/passcode/PasscodeGalleryManager.swift",
+            "lara/views/tweaks/dirtyZero/dirtyZeroTweakArray.swift",
+            "lara/classes/zipmgr.swift",
+        ):
+            source = (ROOT / helper_path).read_text(encoding="utf-8")
+            with self.subTest(helper=helper_path):
+                self.assertNotIn("laramgr", source)
+                self.assertIsNone(raw_call.search(source), "raw C service call remains")
+
+    def test_passcode_backup_failure_prevents_theme_overwrite(self):
+        source = (ROOT / "lara" / "views" / "tweaks" / "passcode" / "PasscodeView.swift").read_text(encoding="utf-8")
+        backup = source.split("func backupIfNeeded", 1)[1].split("\n    func restoreBackup(", 1)[0]
+        apply = source.split("func applyImage", 1)[1].split("\n    private func backupURLFor(", 1)[0]
+
+        self.assertIn("throws", backup.split("{", 1)[0])
+        self.assertIn("await post.readFileAsync(", backup)
+        self.assertIn("try data.write(to: backupURL, options: .atomic)", backup)
+        self.assertIn("try await backupIfNeeded(", apply)
+        self.assertLess(apply.index("try await backupIfNeeded("), apply.index("overwriteFileAsync("))
+        self.assertNotIn("try? data.write", backup)
+
+    def test_feature_scaffold_renders_ready_content_outside_list(self):
+        source = (ROOT / "lara" / "app" / "FeatureScaffold.swift").read_text(encoding="utf-8")
+        body = source.split("var body: some View {", 1)[1].split("\n    private var prerequisiteActionTitle", 1)[0]
+
+        prerequisite_branch = body.split("if !missingRequirements.isEmpty", 1)[1].split("} else {", 1)[0]
+        ready_branch = body.split("} else {", 1)[1]
+        self.assertIn("List {", prerequisite_branch)
+        self.assertIn("content()", ready_branch)
+        self.assertNotIn("List {", ready_branch)
+
+    def test_passcode_matching_scan_runs_on_worker_with_actor_safe_model_access(self):
+        source = (ROOT / "lara" / "views" / "tweaks" / "passcode" / "PasscodeView.swift").read_text(encoding="utf-8")
+        model = (ROOT / "lara" / "app" / "models" / "PostExploitModel.swift").read_text(encoding="utf-8")
+        self.assertIn("Task.detached", source)
+        self.assertIn("matchingPasscodeImages(basePath:", source)
+        self.assertNotIn("MainActor.run", source)
+        for operation in ("listDirectory", "readFile", "overwriteFile"):
+            self.assertRegex(model, rf"func {operation}Async\(")
+            method = model.split(f"func {operation}Async(", 1)[1].split("\n    func ", 1)[0]
+            self.assertIn("guard isVFSReady", method)
+            self.assertIn("workQueue.async", method)
+            self.assertIn("withCheckedContinuation", method)
+            self.assertIn("await post." + operation + "Async(", source)
+        self.assertIn("await post.listDirectoryAsync(path:", source)
+        self.assertIn("await post.readFileAsync(path:", source)
+        self.assertIn("await post.overwriteFileAsync(target:", source)
+        self.assertIn("try await passcodeThemeManager.applyImage(", source)
+        self.assertIn("try await passcodeThemeManager.restoreAll(", source)
+        self.assertIn("try await backupIfNeeded(", source)
 
 
 if __name__ == "__main__":

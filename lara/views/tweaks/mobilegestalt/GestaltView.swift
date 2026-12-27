@@ -29,10 +29,11 @@ enum fileloc: String, CaseIterable {
 let mgCurrentPath = "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist"
 
 struct GestaltView: View {
+    init(mgr: AnyObject? = nil) {}
     @AppStorage("gestaltwarn") private var gestaltwarn: Bool = true
     @AppStorage("mgDeviceName") private var mgDeviceName: String = ""
     
-    let mgr: laramgr
+    @EnvironmentObject private var app: AppEnvironment
     @State private var mgCurrentDict: NSMutableDictionary = NSMutableDictionary()
     @State private var isGestaltVaild: Bool = false
     
@@ -47,6 +48,7 @@ struct GestaltView: View {
     @State private var nuggetValues: [String: Bool] = [:]
     
     var body: some View {
+        FeatureScaffold(feature: .init(id: "tweak.mobilegestalt", title: "MobileGestalt", category: "tweaks", requirements: [.vfs], screen: .mobileGestalt)) {
         NavigationStack {
             List {
                 Section(header: HeaderLabel(text: "Applying", icon: "checkmark")) {
@@ -358,11 +360,16 @@ struct GestaltView: View {
                 Text("This stuff is risky! You may temporarily break your device, cause it to crash, or even bootloop. Dont say I didnt warn you.")
             }
         }
+        }
     }
     
     private func loadCurrentGestalt() {
         do {
-            mgCurrentDict = try loadMutablePlistDictionary(from: URL(fileURLWithPath: mgCurrentPath))
+            guard let data = app.post.readFile(path: mgCurrentPath, maxSize: 16 * 1024 * 1024),
+                  let dict = try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? NSMutableDictionary else {
+                throw L("Failed to load current MobileGestalt!")
+            }
+            mgCurrentDict = dict
             print(mgCurrentDict.description)
             prepareGestaltData()
         } catch {
@@ -373,12 +380,14 @@ struct GestaltView: View {
     private func prepareGestaltData() {
         let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let mgSavedURL = docsDir.appendingPathComponent("SavedGestalt.plist")
-        let mgCurrentURL = URL(fileURLWithPath: mgCurrentPath)
         
         do {
             // check if MobileGestalt has ever been saved, and if it hasn't, save it.
             if !FileManager.default.fileExists(atPath: mgSavedURL.path) {
-                try FileManager.default.copyItem(at: mgCurrentURL, to: mgSavedURL)
+                guard let original = app.post.readFile(path: mgCurrentPath, maxSize: 16 * 1024 * 1024) else {
+                    throw L("Failed to load current MobileGestalt!")
+                }
+                try original.write(to: mgSavedURL, options: .atomic)
             }
             
             let mgSavedDict = try loadMutablePlistDictionary(from: mgSavedURL)
@@ -436,10 +445,10 @@ struct GestaltView: View {
             
             // bro please dont bootloop
             let mgData = try verifyPlist(mgCurrentDict, targetPath: mgCurrentPath)
-            let result = mgr.lara_overwritefile(target: mgCurrentPath, data: mgData, fallback_vfs: false)
+            let result = app.post.overwriteFile(target: mgCurrentPath, data: mgData)
             
             if result.ok {
-                Alertinator.shared.alert(title: "Successfully applied MobileGestalt!", body: "Respring to see any changes", actionLabel: "Respring", action: { mgr.respring() })
+                Alertinator.shared.alert(title: "Successfully applied MobileGestalt!", body: "Respring to see any changes", actionLabel: "Respring", action: { app.respring() })
             } else {
                 throw "Overwrite failed: \(result.message)"
             }
@@ -632,7 +641,7 @@ struct GestaltView: View {
         ]
 
         for (key, path) in tweaks {
-            let result = mgr.getplistvalue(path: path, key: key)
+            let result = app.post.plistValue(path: path, key: key)
 
             if result.ok, let value = result.value as? Bool {
                 nuggetValues[key] = value
@@ -653,11 +662,7 @@ struct GestaltView: View {
             set: { enabled in
                 nuggetValues[key] = enabled
 
-                let result = mgr.setplistvalue(
-                    path: path,
-                    key: (key, enabled ? true : nil),
-                    force: true
-                )
+                let result = app.post.setPlistValue(path: path, key: key, value: enabled ? true : nil, force: true)
 
                 if !result.ok {
                     Alertinator.shared.alert(
@@ -707,11 +712,7 @@ struct GestaltView: View {
         ]
 
         for (key, path) in tweaks {
-            _ = mgr.setplistvalue(
-                path: path,
-                key: (key, nil),
-                force: true
-            )
+            _ = app.post.setPlistValue(path: path, key: key, value: nil, force: true)
         }
 
         loadnuggettweaks()
@@ -719,7 +720,7 @@ struct GestaltView: View {
 }
 
 #Preview {
-    GestaltView(mgr: laramgr.shared)
+    GestaltView()
 }
 
 func loadMutablePlistDictionary(from url: URL) throws -> NSMutableDictionary {

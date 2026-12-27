@@ -8,11 +8,12 @@
 import SwiftUI
 
 struct dirtyZeroView: View {
-    @EnvironmentObject private var mgr: laramgr
+    @EnvironmentObject private var app: AppEnvironment
     @AppStorage("tweakArray") var tweakArray: [ZeroSection] = TweakArray.tweaks
     @AppStorage("enableRiskyTweaks") var enableRiskyTweaks: Bool = false
     
     var body: some View {
+        FeatureScaffold(feature: .init(id: "tweak.dirtyzero", title: "dirtyZero", category: "tweaks", requirements: [.vfs], screen: .dirtyZero)) {
         NavigationStack {
             List {
                 Section(header: HeaderLabel(text: "Actions", icon: "wrench.and.screwdriver"), footer: Text("All tweaks are done in memory, so if something goes wrong, please reboot your device. Made with love by [jailbreak.party](https://jailbreak.party). This section of tweaks is also available as a [seperate app!](https://github.com/jailbreakdotparty/dirtyZero)")) {
@@ -20,7 +21,7 @@ struct dirtyZeroView: View {
                         applyTweaks()
                     })
                     Button("Respring", action: {
-                        mgr.respring()
+                        app.respring()
                     })
                     Toggle("Enable Risky Tweaks", isOn: $enableRiskyTweaks)
                 }
@@ -28,6 +29,7 @@ struct dirtyZeroView: View {
                 ListedTweaksSection
             }
             .navigationTitle("dirtyZero")
+        }
         }
     }
     
@@ -52,12 +54,15 @@ struct dirtyZeroView: View {
         
         for tweak in tweaks {
             for path in tweak.paths {
-                _ = mgr.vfszeropage(at: path, dumb: true)
+                guard app.post.zeroPage(path: path, offset: 0) else {
+                    app.logs.log("(dirtyZero) failed to zero \(path)")
+                    continue
+                }
             }
         }
         
         Alertinator.shared.alert(title: "Attempted to apply all tweaks!", body: "Please respring your device to see any changes. Zeroing files with kernel R/W is finicky, so you may have to apply multiple times!", actionLabel: "Respring", action: {
-            mgr.respring()
+            app.respring()
         })
     }
 }

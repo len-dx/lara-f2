@@ -17,38 +17,55 @@ struct FeatureScaffold<Content: View>: View {
     }
 
     var body: some View {
-        List {
-            Section {
+        Group {
+            if !missingRequirements.isEmpty {
+                List {
+                    Section {
+                        requirementBadges
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(L("Prerequisite required"))
+                                .font(.headline)
+                            Text(missingRequirements.map { L($0.rawValue.uppercased()) }.joined(separator: ", "))
+                                .foregroundStyle(.secondary)
+                            Button(prerequisiteActionTitle) { runPrerequisiteAction() }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        .padding(.vertical, 8)
+                        statusMessage
+                    } header: {
+                        HeaderLabel(text: L(feature.title), icon: "square.stack.3d.up")
+                    }
+                }
+            } else {
+                VStack(spacing: 0) {
+                    requirementBadges
+                        .padding(.horizontal)
+                        .padding(.vertical, 8)
+                    statusMessage
+                    content()
+                }
+            }
+        }
+        .navigationTitle(L(feature.title))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var requirementBadges: some View {
                 HStack {
                     ForEach(feature.requirements.sorted(by: { $0.rawValue < $1.rawValue }), id: \.self) { requirement in
                         Label(L(requirement.rawValue.uppercased()), systemImage: state(for: requirement).isReady ? "checkmark.circle.fill" : "circle")
                             .font(.caption)
                     }
                 }
-                if !missingRequirements.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(L("Prerequisite required"))
-                            .font(.headline)
-                        Text(missingRequirements.map { L($0.rawValue.uppercased()) }.joined(separator: ", "))
-                            .foregroundStyle(.secondary)
-                        Button(prerequisiteActionTitle) { runPrerequisiteAction() }
-                            .buttonStyle(.borderedProminent)
-                    }
-                    .padding(.vertical, 8)
-                } else {
-                    content()
-                }
-                if let status {
-                    Text(status)
-                        .font(.footnote)
-                        .foregroundStyle(status.hasPrefix("✓") ? .green : .secondary)
-                }
-            } header: {
-                HeaderLabel(text: L(feature.title), icon: "square.stack.3d.up")
-            }
+    }
+
+    @ViewBuilder
+    private var statusMessage: some View {
+        if let status {
+            Text(status)
+                .font(.footnote)
+                .foregroundStyle(status.hasPrefix("✓") ? .green : .secondary)
         }
-        .navigationTitle(L(feature.title))
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var prerequisiteActionTitle: String {
