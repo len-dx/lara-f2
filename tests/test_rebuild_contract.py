@@ -302,6 +302,64 @@ class RebuildContractTests(unittest.TestCase):
         self.assertIn("close(", decrypt)
         self.assertNotIn("O_TRUNC", decrypt)
 
+    def test_launchd_and_selftest_are_vfs_only_and_receipt_contract(self):
+        service_dir = ROOT / "lara" / "kexploit" / "postexploit"
+        launchd_header = service_dir / "po_launchd.h"
+        launchd_impl = service_dir / "po_launchd.m"
+        selftest_header = service_dir / "po_selftest.h"
+        selftest_impl = service_dir / "po_selftest.m"
+        for path in (launchd_header, launchd_impl, selftest_header, selftest_impl):
+            self.assertTrue(path.exists(), f"missing Task 7 service file: {path}")
+
+        launchd_api = launchd_header.read_text(encoding="utf-8")
+        launchd = launchd_impl.read_text(encoding="utf-8")
+        selftest_api = selftest_header.read_text(encoding="utf-8")
+        selftest = selftest_impl.read_text(encoding="utf-8")
+
+        for symbol in (
+            "po_ota_set_disabled", "po_screentime_disable",
+            "po_screentime_enable", "po_launchd_last_error",
+        ):
+            self.assertIn(symbol, launchd_api)
+        self.assertIn("po_run_selftest", selftest_api)
+        for forbidden in ("RemoteCall", "RemoteArbCall", "kill(", "SIGKILL"):
+            with self.subTest(file="po_launchd.m", forbidden=forbidden):
+                self.assertNotIn(forbidden, launchd)
+        self.assertIn("po_vfs_overwrite_file", launchd)
+        self.assertIn("po_vfs_read", launchd)
+        self.assertIn("disabled.plist", launchd)
+        self.assertIn("NSTemporaryDirectory", launchd)
+        for token in ("verify", "restore"):
+            self.assertIn(token, launchd.lower())
+
+        self.assertIn("receipt_path", selftest)
+        for key in ("schema", "profile", "machine", "build", "timestamp",
+                    "checks", "passed"):
+            with self.subTest(receipt_key=key):
+                self.assertIn(f'"{key}"', selftest)
+        for name in ("kernel", "process", "vfs", "apfs", "decrypt", "sbx",
+                     "launchd"):
+            with self.subTest(check=name):
+                self.assertIn(f'"{name}"', selftest)
+        self.assertIn("NSJSONSerialization", selftest)
+        self.assertTrue(
+            "atomically:YES" in selftest or "NSDataWritingAtomic" in selftest,
+            "receipt and temporary fixture writes must be atomic",
+        )
+        self.assertIn("NSTemporaryDirectory", selftest)
+        self.assertNotIn("po_vfs_overwrite_file", selftest)
+        self.assertNotIn("po_ota_set_disabled", selftest)
+        self.assertIn("receipt_path", selftest)
+        self.assertNotIn("po_decrypt_app", selftest)
+        self.assertIn("po_decrypt_binary_pid", selftest)
+        self.assertIn("getpid()", selftest)
+        self.assertIn("mmap(", selftest)
+        self.assertIn("munmap(", selftest)
+        self.assertIn("cryptid", selftest)
+        self.assertIn("unlink(", selftest)
+        self.assertIn("close(", selftest)
+        self.assertNotIn('run_check(@"decrypt", false', selftest)
+
 
 if __name__ == "__main__":
     unittest.main()
