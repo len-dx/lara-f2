@@ -109,7 +109,7 @@ struct DashboardView: View {
                             .font(.system(size: 12, design: .monospaced))
                             .textSelection(.enabled)
                         NavigationLink(L("View All Logs")) {
-                            LogsView()
+                            AppLogsScreen()
                         }
                     }
                 }
@@ -136,7 +136,7 @@ struct DashboardView: View {
         }
         .sheet(isPresented: $showingLogsSheet) {
             NavigationStack {
-                LogsView()
+                AppLogsScreen()
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(L("Done")) { showingLogsSheet = false }

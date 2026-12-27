@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-struct LogsView: View {
+struct AppLogsScreen: View {
     @EnvironmentObject private var app: AppEnvironment
     @State private var query = ""
 

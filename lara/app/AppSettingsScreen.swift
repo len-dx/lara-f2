@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct SettingsView: View {
+struct AppSettingsScreen: View {
     @EnvironmentObject private var app: AppEnvironment
     @Environment(\.dismiss) private var dismiss
     @State private var importing = false

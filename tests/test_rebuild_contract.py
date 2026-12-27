@@ -1,6 +1,7 @@
 import json
 import re
 import unittest
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +20,11 @@ DROPPED_FEATURE_IDS = ["remote.remotecall", "tweak.jit", "tweak.darkboard",
 
 
 class RebuildContractTests(unittest.TestCase):
+    def test_swift_source_basenames_are_unique_for_xcode_localization_outputs(self):
+        names = [path.name for path in (ROOT / "lara").rglob("*.swift")]
+        duplicates = sorted(name for name, count in Counter(names).items() if count > 1)
+        self.assertEqual(duplicates, [], f"duplicate Swift source basenames produce duplicate Xcode outputs: {duplicates}")
+
     def test_system_tools_and_file_manager_use_models_and_drop_broken_sections(self):
         relative_paths = (
             "lara/views/tweaks/DecryptView.swift",
@@ -590,7 +596,7 @@ class RebuildContractTests(unittest.TestCase):
         app_dir = ROOT / "lara" / "app"
         shell_files = (
             "AppShellView.swift", "DashboardView.swift", "FeatureCatalogView.swift",
-            "FeatureScaffold.swift", "SettingsView.swift", "LogsView.swift",
+            "FeatureScaffold.swift", "AppSettingsScreen.swift", "AppLogsScreen.swift",
         )
         sources = {}
         for name in shell_files:
@@ -618,7 +624,7 @@ class RebuildContractTests(unittest.TestCase):
             with self.subTest(scaffold_token=token):
                 self.assertIn(token, scaffold)
 
-        settings = sources["SettingsView.swift"]
+        settings = sources["AppSettingsScreen.swift"]
         for forbidden in ("RemoteCall", "stashKRW", "OffsetManagement", "Modify Offsets"):
             with self.subTest(forbidden=forbidden):
                 self.assertNotIn(forbidden, settings)
@@ -628,7 +634,7 @@ class RebuildContractTests(unittest.TestCase):
             with self.subTest(setting=setting):
                 self.assertIn(setting, settings)
 
-        logs = sources["LogsView.swift"]
+        logs = sources["AppLogsScreen.swift"]
         for token in ("searchable", "UIPasteboard", "clear()", "ShareLink"):
             with self.subTest(logs_token=token):
                 self.assertIn(token, logs)

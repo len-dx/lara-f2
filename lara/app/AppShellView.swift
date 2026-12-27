@@ -19,13 +19,13 @@ struct AppShellView: View {
             SantanderView(startPath: "/")
                 .tabItem { Label(L("Files"), systemImage: "folder") }
 
-            LogsView()
+            AppLogsScreen()
                 .tabItem { Label(L("Logs"), systemImage: "terminal") }
         }
         .environmentObject(app)
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
-                SettingsView()
+                AppSettingsScreen()
             }
             .environmentObject(app)
         }
